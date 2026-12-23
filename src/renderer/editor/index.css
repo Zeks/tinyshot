@@ -40,6 +40,8 @@ body { display: flex; flex-direction: column; overflow: hidden; }
 .saveBtn { display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 14px; border: 1px solid #1a7f37; border-radius: 6px; background: #1a7f37; color: #fff; font: inherit; font-size: 14px; cursor: pointer; }
 .saveBtn svg { width: 18px; height: 18px; }
 .saveBtn:hover { background: #166b2e; }
+.saveAsBtn { height: 36px; padding: 0 14px; border: 1px solid #1a7f37; border-radius: 6px; background: #fff; color: #1a7f37; font: inherit; font-size: 14px; cursor: pointer; }
+.saveAsBtn:hover { background: #e8f2ea; }
 
 #canvasWrap { flex: 1; overflow: auto; background: #ddd; display: flex; align-items: flex-start; justify-content: center; padding: 16px; }
 #stageHolder { position: relative; }

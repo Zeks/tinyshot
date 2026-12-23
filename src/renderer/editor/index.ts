@@ -507,6 +507,7 @@ const widthInput = $('width') as HTMLInputElement;
 const widthValue = $('widthValue') as HTMLOutputElement;
 widthInput.addEventListener('input', () => { widthValue.textContent = `${widthInput.value}px`; });
 $('saveBtn').addEventListener('click', () => void saveCurrent());
+$('saveAsBtn').addEventListener('click', () => void saveAs());
 $('undoBtn').addEventListener('click', () => void undo());
 $('redoBtn').addEventListener('click', () => void redo());
 $('fitBtn').addEventListener('click', fitZoom);
@@ -543,6 +544,11 @@ async function saveCurrent(): Promise<void> {
   const dataUrl = exportDataUrl();
   stateByFile.set(currentFile, serialize());
   await window.tinyshot.saveEditor({ file: currentFile, dataUrl });
+}
+
+async function saveAs(): Promise<void> {
+  if (!currentFile) return;
+  await window.tinyshot.saveAs({ file: currentFile, dataUrl: exportDataUrl() });
 }
 
 /** Auto-save, debounced so drags/resizes write once they settle. */
@@ -696,6 +702,9 @@ window.addEventListener('keydown', (e) => {
       fitCanvas();
       scheduleAutoSave();
     });
+  } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's' && e.shiftKey) {
+    e.preventDefault();
+    void saveAs();
   } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
     e.preventDefault();
     void saveCurrent();

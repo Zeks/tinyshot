@@ -13,6 +13,7 @@ export interface TinyshotApi {
   loadBase(file: string): Promise<string>;
   readOriginal(file: string): Promise<string>;
   saveEditor(args: { file: string; dataUrl: string }): Promise<void>;
+  saveAs(args: { file: string; dataUrl: string }): Promise<string | null>;
   deleteCanvas(file: string): Promise<void>;
   hasStash(file: string): Promise<boolean>;
   stashCanvas(args: { file: string; json: string }): Promise<void>;
@@ -34,6 +35,7 @@ const api: TinyshotApi = {
   loadBase: (file) => ipcRenderer.invoke('editor:loadBase', file),
   readOriginal: (file) => ipcRenderer.invoke('editor:readOriginal', file),
   saveEditor: (args) => ipcRenderer.invoke('editor:save', args),
+  saveAs: (args) => ipcRenderer.invoke('editor:saveAs', args),
   deleteCanvas: (file) => ipcRenderer.invoke('editor:deleteCanvas', file),
   hasStash: (file) => ipcRenderer.invoke('editor:hasStash', file),
   stashCanvas: (args) => ipcRenderer.invoke('editor:stash', args),

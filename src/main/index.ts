@@ -223,6 +223,17 @@ function registerIpc(): void {
     fs.mkdirSync(path.dirname(target), { recursive: true });
     fs.writeFileSync(target, Buffer.from(base64, 'base64'));
   });
+  ipcMain.handle('editor:saveAs', async (_e, args: { file: string; dataUrl: string }) => {
+    const res = await dialog.showSaveDialog({
+      defaultPath: canvasPathFor(args.file),
+      filters: [{ name: 'PNG image', extensions: ['png'] }],
+    });
+    if (res.canceled || !res.filePath) return null;
+    const base64 = args.dataUrl.replace(/^data:image\/png;base64,/, '');
+    fs.mkdirSync(path.dirname(res.filePath), { recursive: true });
+    fs.writeFileSync(res.filePath, Buffer.from(base64, 'base64'));
+    return res.filePath;
+  });
   ipcMain.handle('editor:deleteCanvas', (_e, file: string) => {
     fs.rmSync(canvasPathFor(file), { force: true });
   });
