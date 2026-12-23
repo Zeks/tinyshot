@@ -203,13 +203,7 @@ function wire(node: Konva.Node): void {
   // Group drag: dragging one of several selected nodes moves them all together.
   node.on('dragstart', () => {
     const sel = tr.nodes();
-    if (sel.length > 1 && sel.includes(node)) {
-      dragGroup = { leader: node, starts: new Map(sel.map((n) => [n, { x: n.x(), y: n.y() }])) };
-      // Only the leader drags natively; followers are moved by dragmove.
-      for (const n of sel) if (n !== node) n.draggable(false);
-    } else {
-      dragGroup = null;
-    }
+    dragGroup = sel.length > 1 && sel.includes(node) ? { leader: node, starts: new Map(sel.map((n) => [n, { x: n.x(), y: n.y() }])) } : null;
   });
   node.on('dragmove', () => {
     if (!dragGroup || dragGroup.leader !== node) return;
@@ -376,6 +370,14 @@ stage.on('mouseup', () => {
   });
   tr.nodes(picked as Konva.Shape[]);
   layer.batchDraw();
+});
+stage.on('mousedown', (e: Konva.KonvaEventObject<MouseEvent>) => {
+  // Multi-selection: only the grabbed node drags natively; followers follow via dragmove.
+  const sel = tr.nodes();
+  if (sel.length > 1 && sel.includes(e.target)) for (const n of sel) if (n !== e.target) n.draggable(false);
+});
+stage.on('mouseup', () => {
+  if (dragGroup) for (const n of dragGroup.starts.keys()) n.draggable(true);
 });
 stage.on('click tap', (e: Konva.KonvaEventObject<MouseEvent>) => {
   if (suppressClick) { suppressClick = false; return; }
