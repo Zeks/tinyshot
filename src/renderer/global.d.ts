@@ -10,6 +10,7 @@ export interface TinyshotApi {
   listRecent(limit: number): Promise<string[]>;
   readImage(file: string): Promise<string>;
   saveEditor(args: { file: string; dataUrl: string }): Promise<void>;
+  copyImage(dataUrl: string): Promise<void>;
   onOverlayInit(cb: (args: { scaleFactor: number; displayId: number }) => void): void;
   onEditorInit(cb: (args: { file: string }) => void): void;
 }

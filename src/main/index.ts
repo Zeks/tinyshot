@@ -1,4 +1,4 @@
-import { app, BrowserWindow, clipboard, desktopCapturer, dialog, globalShortcut, ipcMain, Menu, nativeImage, screen, Tray } from 'electron';
+import { app, BrowserWindow, ClipboardItem, clipboard, desktopCapturer, dialog, globalShortcut, ipcMain, Menu, screen, Tray } from 'electron';
 import fs from 'node:fs';
 import path from 'node:path';
 import { buildScreenshotPath } from '../shared/naming';
@@ -199,7 +199,10 @@ function registerIpc(): void {
     fs.writeFileSync(args.file, Buffer.from(base64, 'base64'));
   });
   ipcMain.handle('editor:currentFile', () => currentEditorFile);
-  ipcMain.handle('editor:copy', (_e, dataUrl: string) => clipboard.writeImage(nativeImage.createFromDataURL(dataUrl)));
+  ipcMain.handle('editor:copy', async (_e, dataUrl: string) => {
+    const png = Buffer.from(dataUrl.replace(/^data:image\/png;base64,/, ''), 'base64');
+    await clipboard.write([new ClipboardItem({ 'image/png': new Blob([png], { type: 'image/png' }) })]);
+  });
 }
 
 app.whenReady().then(() => {
