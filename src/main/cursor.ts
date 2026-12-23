@@ -21,7 +21,9 @@ export interface FrozenCursor {
 // Electron has no cursor-bitmap API, and a drawn polygon never matches the
 // real glyph. The bitmap carries the shape (arrow/cross/I-beam/...) for free.
 // GetDIBits needs a real DC (hdc=0 returns 0 rows); for 32bpp cursors the
-// alpha is in hbmColor and hbmMask is the AND mask only.
+// alpha is in hbmColor and hbmMask is the AND mask only. Monochrome cursors
+// (I-beam, ...) have hbmColor=0: hbmMask is 2*h tall, XOR half then AND half
+// (AND=1: opaque, use XOR; AND=0: transparent).
 const SCRIPT = `
 Add-Type -TypeDefinition @'
 using System;
@@ -55,9 +57,10 @@ $type = 'custom'
 foreach ($id in $types.Keys) {
   if ([CursorInfo]::LoadCursor([IntPtr]::Zero, [IntPtr]$id) -eq $ci.hCursor) { $type = $types[$id]; break }
 }
-function GetBits($hbm, $w, $h, $bits) {
+# $topDown: negative biHeight returns rows top-down.
+function GetBits($hbm, $w, $h, $bits, $topDown = $false) {
   $hdr = New-Object CursorInfo+BITMAPINFOHEADER
-  $hdr.biSize = 40; $hdr.biWidth = $w; $hdr.biHeight = $h; $hdr.biPlanes = 1; $hdr.biBitCount = $bits
+  $hdr.biSize = 40; $hdr.biWidth = $w; $hdr.biHeight = $(if ($topDown) { -$h } else { $h }); $hdr.biPlanes = 1; $hdr.biBitCount = $bits
   $stride = [Math]::Ceiling($w * $bits / 32.0) * 4
   $buf = New-Object byte[] ($stride * $h)
   $dc = [CursorInfo]::GetDC([IntPtr]::Zero)
@@ -65,27 +68,46 @@ function GetBits($hbm, $w, $h, $bits) {
   [CursorInfo]::ReleaseDC([IntPtr]::Zero, $dc) | Out-Null
   return @{ buf = $buf; stride = $stride }
 }
-$bm = New-Object CursorInfo+BITMAP
-[CursorInfo]::GetObject($ii.hbmColor, [System.Runtime.InteropServices.Marshal]::SizeOf($bm), [ref]$bm) | Out-Null
-$w = $bm.bmWidth; $h = $bm.bmHeight
-$color = GetBits $ii.hbmColor $w $h 32
-$mask = GetBits $ii.hbmMask $w $h 1
-$bitmap = New-Object System.Drawing.Bitmap($w, $h, [System.Drawing.Imaging.PixelFormat]::Format32bppArgb)
-$anyColorAlpha = $false
-foreach ($y in 0..($h - 1)) {
-  $o = ($h - 1 - $y) * $color.stride
-  for ($x = 0; $x -lt $w; $x++) { if ($color.buf[$o + $x * 4 + 3] -gt 0) { $anyColorAlpha = $true; break } }
-  if ($anyColorAlpha) { break }
-}
-foreach ($y in 0..($h - 1)) {
-  $srcRow = $h - 1 - $y
-  for ($x = 0; $x -lt $w; $x++) {
-    $o = $srcRow * $color.stride + $x * 4
-    $mo = $srcRow * $mask.stride + [int]($x / 8)
-    $maskBit = ($mask.buf[$mo] -shr (7 - ($x % 8))) -band 1
-    $a = if ($anyColorAlpha) { $color.buf[$o + 3] } else { 255 }
-    if ($maskBit -eq 1) { $a = 0 }
-    $bitmap.SetPixel($x, $y, [System.Drawing.Color]::FromArgb($a, $color.buf[$o + 2], $color.buf[$o + 1], $color.buf[$o]))
+if ($ii.hbmColor -eq 0) {
+  $mbm = New-Object CursorInfo+BITMAP
+  [CursorInfo]::GetObject($ii.hbmMask, [System.Runtime.InteropServices.Marshal]::SizeOf($mbm), [ref]$mbm) | Out-Null
+  $w = $mbm.bmWidth; $h = [int]($mbm.bmHeight / 2)
+  $mask = GetBits $ii.hbmMask $w (2 * $h) 1 $true
+  $bitmap = New-Object System.Drawing.Bitmap($w, $h, [System.Drawing.Imaging.PixelFormat]::Format32bppArgb)
+  foreach ($y in 0..($h - 1)) {
+    for ($x = 0; $x -lt $w; $x++) {
+      $byte = $x -shr 3; $shift = 7 - ($x -band 7)
+      $andBit = ($mask.buf[($y + $h) * $mask.stride + $byte] -shr $shift) -band 1
+      $xorBit = ($mask.buf[$y * $mask.stride + $byte] -shr $shift) -band 1
+      $c = if ($andBit -eq 0) { [System.Drawing.Color]::FromArgb(0, 0, 0, 0) }
+           elseif ($xorBit -eq 1) { [System.Drawing.Color]::FromArgb(255, 255, 255, 255) }
+           else { [System.Drawing.Color]::FromArgb(255, 0, 0, 0) }
+      $bitmap.SetPixel($x, $y, $c)
+    }
+  }
+} else {
+  $bm = New-Object CursorInfo+BITMAP
+  [CursorInfo]::GetObject($ii.hbmColor, [System.Runtime.InteropServices.Marshal]::SizeOf($bm), [ref]$bm) | Out-Null
+  $w = $bm.bmWidth; $h = $bm.bmHeight
+  $color = GetBits $ii.hbmColor $w $h 32
+  $mask = GetBits $ii.hbmMask $w $h 1
+  $bitmap = New-Object System.Drawing.Bitmap($w, $h, [System.Drawing.Imaging.PixelFormat]::Format32bppArgb)
+  $anyColorAlpha = $false
+  foreach ($y in 0..($h - 1)) {
+    $o = ($h - 1 - $y) * $color.stride
+    for ($x = 0; $x -lt $w; $x++) { if ($color.buf[$o + $x * 4 + 3] -gt 0) { $anyColorAlpha = $true; break } }
+    if ($anyColorAlpha) { break }
+  }
+  foreach ($y in 0..($h - 1)) {
+    $srcRow = $h - 1 - $y
+    for ($x = 0; $x -lt $w; $x++) {
+      $o = $srcRow * $color.stride + $x * 4
+      $mo = $srcRow * $mask.stride + ($x -shr 3)
+      $maskBit = ($mask.buf[$mo] -shr (7 - ($x -band 7))) -band 1
+      $a = if ($anyColorAlpha) { $color.buf[$o + 3] } else { 255 }
+      if ($maskBit -eq 1) { $a = 0 }
+      $bitmap.SetPixel($x, $y, [System.Drawing.Color]::FromArgb($a, $color.buf[$o + 2], $color.buf[$o + 1], $color.buf[$o]))
+    }
   }
 }
 $ms = New-Object System.IO.MemoryStream
