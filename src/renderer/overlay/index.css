@@ -1,4 +1,5 @@
 * { box-sizing: border-box; margin: 0; padding: 0; }
+#snapshot { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 0; pointer-events: none; }
 html, body { width: 100%; height: 100%; overflow: hidden; cursor: crosshair; font-family: system-ui, sans-serif; }
 .dim { position: fixed; background: rgba(128, 128, 128, 0.45); }
 #selection { position: fixed; border: 2px solid #fff; box-shadow: 0 0 0 1px #000; pointer-events: none; }
@@ -17,5 +18,6 @@ html, body { width: 100%; height: 100%; overflow: hidden; cursor: crosshair; fon
 #actions #btn-cancel { color: #fff; background: #d33; border-color: #a00; }
 #actions #btn-cancel:hover { background: #b82a2a; }
 #actions #btn-ok { color: #1a7f37; font-weight: bold; }
+#actions #btn-cursor[aria-pressed="true"] { color: #fff; background: #1a7f37; border-color: #14662c; }
 #actions #btn-ok:hover { background: #e8f2ea; }
 #actions #btn-redrag:hover { background: #e8f2ea; }

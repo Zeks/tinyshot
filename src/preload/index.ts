@@ -1,4 +1,4 @@
-import { contextBridge, ipcRenderer } from 'electron';
+﻿import { contextBridge, ipcRenderer } from 'electron';
 import type { Rect } from '../shared/geometry';
 import type { Settings } from '../shared/settings';
 
@@ -6,8 +6,9 @@ export interface TinyshotApi {
   getSettings(): Promise<Settings>;
   saveSettings(s: Settings): Promise<Settings>;
   pickFolder(): Promise<string | null>;
-  capture(args: { rect: Rect; origin: { x: number; y: number } }): Promise<string | null>;
+  capture(args: { rect: Rect; origin: { x: number; y: number }; withCursor?: boolean }): Promise<string | null>;
   closeOverlay(): Promise<void>;
+  setCursorPref(withCursor: boolean): void;
   listRecent(limit: number): Promise<string[]>;
   readImage(file: string): Promise<string>;
   loadBase(file: string): Promise<string>;
@@ -25,7 +26,7 @@ export interface TinyshotApi {
   readClipboard(): Promise<{ dataUrl: string | null; payload: string | null }>;
   resolveRef(ref: { stem: string; dateFolder: string }): Promise<string | null>;
   hasCanvas(file: string): Promise<boolean>;
-  onOverlayInit(cb: (args: { origin: { x: number; y: number } }) => void): void;
+  onOverlayInit(cb: (args: { origin: { x: number; y: number }; dataUrl: string | null; cursor: { x: number; y: number } | null; scaleFactor: number; withCursor: boolean }) => void): void;
   overlayMouse(type: string, x: number, y: number): void;
   onOverlayMouse(cb: (msg: { type: string; x: number; y: number }) => void): void;
   onEditorInit(cb: (args: { file: string }) => void): void;
@@ -40,6 +41,7 @@ const api: TinyshotApi = {
   pickFolder: () => ipcRenderer.invoke('settings:pickFolder'),
   capture: (args) => ipcRenderer.invoke('overlay:capture', args),
   closeOverlay: () => ipcRenderer.invoke('overlay:close'),
+  setCursorPref: (withCursor: boolean) => ipcRenderer.send('overlay:cursorPref', withCursor),
   listRecent: (limit) => ipcRenderer.invoke('editor:listRecent', limit),
   readImage: (file) => ipcRenderer.invoke('editor:readImage', file),
   loadBase: (file) => ipcRenderer.invoke('editor:loadBase', file),
@@ -67,3 +69,4 @@ const api: TinyshotApi = {
 };
 
 contextBridge.exposeInMainWorld('tinyshot', api);
+

@@ -5,7 +5,7 @@ import type { Rect } from '../shared/geometry';
 import { canvasPathFor, refCandidates, scenePathFor, scrapPathFor, tempPathFor } from '../shared/naming';
 import type { Settings } from '../shared/settings';
 import { extractChunk, injectChunk } from './pngChunk';
-import { captureAndSave, listRecent } from './capture';
+import { captureAndSave, clearSnapshots, listRecent } from './capture';
 import { registerHotkey, saveSettings, writeAtomic, type AppState } from './state';
 
 export interface IpcDeps {
@@ -27,9 +27,9 @@ function registerSettingsIpc(state: AppState, deps: IpcDeps): void {
 }
 
 function registerOverlayIpc(state: AppState, deps: IpcDeps): void {
-  ipcMain.handle('overlay:capture', async (_e, args: { rect: Rect; origin: { x: number; y: number } }) => {
+  ipcMain.handle('overlay:capture', async (_e, args: { rect: Rect; origin: { x: number; y: number }; withCursor?: boolean }) => {
     try {
-      const { file, displayId } = await captureAndSave(state, { x: args.rect.x + args.origin.x, y: args.rect.y + args.origin.y, width: args.rect.width, height: args.rect.height });
+      const { file, displayId } = await captureAndSave(state, { x: args.rect.x + args.origin.x, y: args.rect.y + args.origin.y, width: args.rect.width, height: args.rect.height }, args.withCursor !== false);
       deps.openEditor(file, displayId);
       return file;
     } catch (err) {
@@ -37,10 +37,17 @@ function registerOverlayIpc(state: AppState, deps: IpcDeps): void {
       return null;
     } finally {
       // Always close: a failed capture must not leave the hotkey dead.
+      clearSnapshots(state);
       state.overlayWins.forEach((w) => w.close());
     }
   });
-  ipcMain.handle('overlay:close', () => state.overlayWins.forEach((w) => w.close()));
+  ipcMain.handle('overlay:close', () => {
+    clearSnapshots(state);
+    state.overlayWins.forEach((w) => w.close());
+  });
+  ipcMain.on('overlay:cursorPref', (_e, value: unknown) => {
+    if (typeof value === 'boolean') saveSettings(state, { ...state.settings, captureWithCursor: value });
+  });
   ipcMain.on('editor:close', () => state.editorWin?.close());
   ipcMain.on('overlay:mouse', (e, msg: { type: string; x: number; y: number }) => {
     state.overlayWins.forEach((w) => { if (w.webContents.id !== e.sender.id) w.webContents.send('overlay:mouse', msg); });

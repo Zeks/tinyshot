@@ -4,8 +4,53 @@ const $ = <T extends HTMLElement>(id: string): T => document.getElementById(id) 
 const dimTop = $('dim-top'), dimBottom = $('dim-bottom'), dimLeft = $('dim-left'), dimRight = $('dim-right');
 const selection = $('selection');
 const actions = $('actions');
+const snapshot = $('snapshot') as HTMLImageElement;
 
 let origin = { x: 0, y: 0 };
+let cleanDataUrl: string | null = null;
+let cursorDataUrl: string | null = null;
+let withCursor = true;
+let frozenCursor: { x: number; y: number } | null = null;
+let scaleFactor = 1;
+
+/** Draw the standard arrow at device px (x, y), hotspot at (0, 0). */
+function drawCursor(ctx: CanvasRenderingContext2D, x: number, y: number, size: number): void {
+  const s = size / 32;
+  ctx.beginPath();
+  ctx.moveTo(x, y);
+  ctx.lineTo(x, y + 28 * s);
+  ctx.lineTo(x + 7 * s, y + 21 * s);
+  ctx.lineTo(x + 11 * s, y + 33 * s);
+  ctx.lineTo(x + 15 * s, y + 31 * s);
+  ctx.lineTo(x + 11 * s, y + 19 * s);
+  ctx.lineTo(x + 20 * s, y + 19 * s);
+  ctx.closePath();
+  ctx.fillStyle = '#fff';
+  ctx.fill();
+  ctx.strokeStyle = '#000';
+  ctx.lineWidth = Math.max(1, s);
+  ctx.stroke();
+}
+
+function applySnapshot(): void {
+  const src = withCursor && cursorDataUrl ? cursorDataUrl : cleanDataUrl;
+  if (src) snapshot.src = src;
+}
+
+/** Pre-render the cursor variant once: clean image + arrow at the frozen position. */
+async function buildCursorVariant(): Promise<void> {
+  if (!cleanDataUrl || !frozenCursor) return;
+  const img = new Image();
+  await new Promise<void>((resolve, reject) => { img.onload = () => resolve(); img.onerror = () => reject(new Error('snapshot load')); img.src = cleanDataUrl!; });
+  const canvas = document.createElement('canvas');
+  canvas.width = img.naturalWidth;
+  canvas.height = img.naturalHeight;
+  const ctx = canvas.getContext('2d')!;
+  ctx.drawImage(img, 0, 0);
+  drawCursor(ctx, frozenCursor.x * scaleFactor, frozenCursor.y * scaleFactor, 32 * scaleFactor);
+  cursorDataUrl = canvas.toDataURL('image/png');
+  applySnapshot();
+}
 let start: { x: number; y: number } | null = null;
 let current: Rect | null = null;
 let resumeAnchor: { x: number; y: number } | null = null;
@@ -37,8 +82,8 @@ function paint(): void {
   }
   // Control block opens right next to the cursor (where the drag was lifted).
   const ax = actionsAnchor
-    ? Math.max(0, Math.min(actionsAnchor.x + 12, w - 130))
-    : Math.min(x + width + 8, w - 130);
+    ? Math.max(0, Math.min(actionsAnchor.x + 12, w - 170))
+    : Math.min(x + width + 8, w - 170);
   const ay = actionsAnchor
     ? Math.max(0, Math.min(actionsAnchor.y - 18, h - 48))
     : Math.min(y, h - 48);
@@ -102,9 +147,15 @@ window.addEventListener('mouseup', (e) => {
 });
 window.tinyshot.onOverlayMouse((msg) => handleMouse(msg.type, msg.x, msg.y, false));
 
+$('btn-cursor').addEventListener('click', () => {
+  withCursor = !withCursor;
+  $('btn-cursor').setAttribute('aria-pressed', String(withCursor));
+  applySnapshot();
+  window.tinyshot.setCursorPref(withCursor);
+});
 $('btn-ok').addEventListener('click', () => {
   if (current && current.width >= 2 && current.height >= 2) {
-    void window.tinyshot.capture({ rect: { ...current, x: current.x + origin.x, y: current.y + origin.y }, origin: { x: 0, y: 0 } });
+    void window.tinyshot.capture({ rect: { ...current, x: current.x + origin.x, y: current.y + origin.y }, origin: { x: 0, y: 0 }, withCursor });
   }
 });
 $('btn-redrag').addEventListener('click', () => {
@@ -121,6 +172,13 @@ window.addEventListener('keydown', (e) => {
 window.tinyshot.onOverlayInit((args) => {
   origin = args.origin;
   (window as unknown as { __origin: { x: number; y: number } }).__origin = origin;
+  cleanDataUrl = args.dataUrl;
+  frozenCursor = args.cursor;
+  scaleFactor = args.scaleFactor || 1;
+  withCursor = args.withCursor;
+  $('btn-cursor').setAttribute('aria-pressed', String(withCursor));
+  applySnapshot();
+  void buildCursorVariant().catch(() => { /* clean variant still shown */ });
   paint();
 });
 paint();

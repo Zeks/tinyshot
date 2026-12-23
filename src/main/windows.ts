@@ -2,7 +2,7 @@ import { app, BrowserWindow, Menu, Tray, ipcMain, nativeImage, screen, shell } f
 import fs from 'node:fs';
 import path from 'node:path';
 import { preloadPath, renderer, type AppState } from './state.js';
-import { listRecent } from './capture.js';
+import { captureDisplays, listRecent } from './capture.js';
 
 export function trayIcon(): Electron.NativeImage {
   const png = fs.existsSync(path.join(__dirname, '..', '..', 'build', 'icon.png'))
@@ -57,15 +57,18 @@ export function openSettings(state: AppState): void {
   void state.settingsWin.loadFile(renderer('settings'));
 }
 
-export function showOverlay(state: AppState): void {
+export async function showOverlay(state: AppState): Promise<void> {
   if (state.overlayWins.size) return;
-  // One window per display (mixed sizes/DPI make a single spanning window unreliable).
-  // Mouse events are broadcast between windows in virtual-screen coordinates.
+  // Freeze every display first: the overlay paints over static snapshots,
+  // never the live desktop. One window per display (mixed sizes/DPI make a
+  // single spanning window unreliable); mouse events are broadcast between
+  // windows in virtual-screen coordinates.
+  await captureDisplays(state);
   for (const display of screen.getAllDisplays()) {
     const win = new BrowserWindow({
       ...display.bounds,
       frame: false,
-      transparent: true,
+      transparent: false,
       alwaysOnTop: true,
       skipTaskbar: true,
       resizable: false,
@@ -77,7 +80,14 @@ export function showOverlay(state: AppState): void {
     win.on('closed', () => state.overlayWins.delete(display.id));
     state.overlayWins.set(display.id, win);
     void win.loadFile(renderer('overlay')).then(() => {
-      win.webContents.send('overlay:init', { origin: { x: display.bounds.x, y: display.bounds.y } });
+      const snap = state.snapshots.get(display.id);
+      win.webContents.send('overlay:init', {
+        origin: { x: display.bounds.x, y: display.bounds.y },
+        dataUrl: snap ? `data:image/png;base64,${snap.png.toString('base64')}` : null,
+        cursor: snap ? { x: snap.cursor.x - display.bounds.x, y: snap.cursor.y - display.bounds.y } : null,
+        scaleFactor: display.scaleFactor,
+        withCursor: state.settings.captureWithCursor,
+      });
     });
     win.show();
   }

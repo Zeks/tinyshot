@@ -3,6 +3,12 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { DEFAULT_SETTINGS, parseSettings, type Settings } from '../shared/settings';
 
+/** Frozen full-display capture taken at hotkey time; `cursor` is in virtual-screen px. */
+export interface DisplaySnapshot {
+  png: Buffer;
+  cursor: { x: number; y: number };
+}
+
 export interface AppState {
   tray: Tray | null;
   overlayWins: Map<number, BrowserWindow>;
@@ -10,6 +16,8 @@ export interface AppState {
   settingsWin: BrowserWindow | null;
   settings: Settings;
   currentEditorFile: string;
+  /** Frozen snapshots between hotkey and accept/cancel; cleared on either. */
+  snapshots: Map<number, DisplaySnapshot>;
 }
 
 export function createState(): AppState {
@@ -20,6 +28,7 @@ export function createState(): AppState {
     settingsWin: null,
     settings: { ...DEFAULT_SETTINGS },
     currentEditorFile: '',
+    snapshots: new Map(),
   };
 }
 

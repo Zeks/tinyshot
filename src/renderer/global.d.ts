@@ -1,12 +1,13 @@
-import type { Rect } from './shared/geometry.js';
+﻿import type { Rect } from './shared/geometry.js';
 import type { Settings } from './shared/settings.js';
 
 export interface TinyshotApi {
   getSettings(): Promise<Settings>;
   saveSettings(s: Settings): Promise<Settings>;
   pickFolder(): Promise<string | null>;
-  capture(args: { rect: Rect; origin: { x: number; y: number } }): Promise<string | null>;
+  capture(args: { rect: Rect; origin: { x: number; y: number }; withCursor?: boolean }): Promise<string | null>;
   closeOverlay(): Promise<void>;
+  setCursorPref(withCursor: boolean): void;
   listRecent(limit: number): Promise<string[]>;
   readImage(file: string): Promise<string>;
   loadBase(file: string): Promise<string>;
@@ -24,7 +25,7 @@ export interface TinyshotApi {
   readClipboard(): Promise<{ dataUrl: string | null; payload: string | null }>;
   resolveRef(ref: { stem: string; dateFolder: string }): Promise<string | null>;
   hasCanvas(file: string): Promise<boolean>;
-  onOverlayInit(cb: (args: { origin: { x: number; y: number } }) => void): void;
+  onOverlayInit(cb: (args: { origin: { x: number; y: number }; dataUrl: string | null; cursor: { x: number; y: number } | null; scaleFactor: number; withCursor: boolean }) => void): void;
   overlayMouse(type: string, x: number, y: number): void;
   onOverlayMouse(cb: (msg: { type: string; x: number; y: number }) => void): void;
   onEditorInit(cb: (args: { file: string }) => void): void;
@@ -40,3 +41,4 @@ declare global {
 }
 
 export {};
+
