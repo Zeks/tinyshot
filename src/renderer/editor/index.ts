@@ -211,12 +211,14 @@ function wire(node: Konva.Node): void {
     }
   });
   node.on('dragmove', () => {
-    if (!dragGroup || dragGroup.leader !== node) return;
-    const start = dragGroup.starts.get(node);
-    if (!start) return;
-    const dx = node.x() - start.x;
-    const dy = node.y() - start.y;
-    for (const [n, s] of dragGroup.starts) if (n !== node) n.position({ x: s.x + dx, y: s.y + dy });
+    if (!dragGroup) return;
+    const leaderStart = dragGroup.starts.get(dragGroup.leader);
+    if (!leaderStart) return;
+    // Re-apply from the leader's delta: Konva's lazy native drag can move a
+    // follower after the leader's handler already positioned it.
+    const dx = dragGroup.leader.x() - leaderStart.x;
+    const dy = dragGroup.leader.y() - leaderStart.y;
+    for (const [n, s] of dragGroup.starts) if (n !== dragGroup.leader) n.position({ x: s.x + dx, y: s.y + dy });
     layer.batchDraw();
   });
   node.on('dragend', () => {
