@@ -21,6 +21,23 @@ export function buildScreenshotPath(targetFolder: string, date: Date, unique?: s
   return path.join(targetFolder, 'screenshots', formatDateFolder(date), screenshotFileName(date, unique));
 }
 
+/**
+ * Where a `{stem, dateFolder}` reference may live, in preference order:
+ * the live screenshot, then the scrapheap (dedup renames `<stem>-N.png`),
+ * then the legacy flat layout. First existing candidate wins.
+ */
+export function refCandidates(targetFolder: string, stem: string, dateFolder: string): string[] {
+  const out: string[] = [];
+  if (dateFolder) {
+    out.push(path.join(targetFolder, 'screenshots', dateFolder, `${stem}.png`));
+    out.push(path.join(targetFolder, 'scrap', 'screenshots', dateFolder, `${stem}.png`));
+  } else {
+    out.push(path.join(targetFolder, 'screenshots', `${stem}.png`));
+    out.push(path.join(targetFolder, 'scrap', 'screenshots', `${stem}.png`));
+  }
+  return out;
+}
+
 /** Split a screenshot path into its target folder + date folder + stem. */
 function parseScreenshotPath(file: string): { targetFolder: string; dateFolder: string; stem: string } {
   const parts = file.split(/[\\/]+/);

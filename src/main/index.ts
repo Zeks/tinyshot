@@ -2,7 +2,8 @@ import { app, BrowserWindow, ClipboardItem, clipboard, desktopCapturer, dialog, 
 import fs from 'node:fs';
 import { randomBytes } from 'node:crypto';
 import path from 'node:path';
-import { buildScreenshotPath, canvasPathFor, scenePathFor, scrapPathFor, tempPathFor, tempRoot } from '../shared/naming';
+import { buildScreenshotPath, canvasPathFor, refCandidates, scenePathFor, scrapPathFor, tempPathFor, tempRoot } from '../shared/naming';
+import { extractChunk, injectChunk } from './pngChunk';
 import { DEFAULT_SETTINGS, parseSettings, type Settings } from '../shared/settings';
 import type { Rect } from '../shared/geometry';
 
@@ -296,6 +297,23 @@ function registerIpc(): void {
     return fs.existsSync(canvas) ? readDataUrl(canvas) : readDataUrl(file);
   });
   ipcMain.handle('editor:readOriginal', (_e, file: string) => readDataUrl(file));
+  ipcMain.handle('editor:hasCanvas', (_e, file: string) => fs.existsSync(canvasPathFor(file)));
+  // Resolve a `{stem, dateFolder}` image reference: live screenshot first,
+  // then the scrapheap (including dedup-renamed `<stem>-N.png` copies).
+  ipcMain.handle('editor:resolveRef', (_e, ref: { stem: string; dateFolder: string }) => {
+    if (!/^[\w-]+$/.test(ref.stem) || (ref.dateFolder && !/^\d{8}$/.test(ref.dateFolder))) return null;
+    for (const candidate of refCandidates(settings.targetFolder, ref.stem, ref.dateFolder)) {
+      if (fs.existsSync(candidate)) return readDataUrl(candidate);
+    }
+    const scrapDir = ref.dateFolder
+      ? path.join(settings.targetFolder, 'scrap', 'screenshots', ref.dateFolder)
+      : path.join(settings.targetFolder, 'scrap', 'screenshots');
+    try {
+      const match = fs.readdirSync(scrapDir).find((name) => new RegExp(`^${ref.stem.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}-\\d+\\.png$`, 'i').test(name));
+      if (match) return readDataUrl(path.join(scrapDir, match));
+    } catch { /* no scrap dir */ }
+    return null;
+  });
   // Save always writes the _canvas copy; the original screenshot is never altered.
   // The scene JSON beside it keeps the nodes separate so a relaunch rebuilds
   // interactable elements instead of loading the flattened PNG as one image.
@@ -354,17 +372,38 @@ function registerIpc(): void {
   });
   ipcMain.handle('editor:clearStash', (_e, file: string) => fs.rmSync(tempPathFor(file), { force: true }));
   ipcMain.handle('editor:currentFile', () => currentEditorFile);
-  ipcMain.handle('editor:copy', async (_e, dataUrl: string) => {
-    const png = Buffer.from(dataUrl.replace(/^data:image\/png;base64,/, ''), 'base64');
-    await clipboard.write([new ClipboardItem({ 'image/png': new Blob([png], { type: 'image/png' }) })]);
+  // Ctrl+C writes the flattened PNG (for external pasting) plus, when a
+  // scene payload is given, a TinyShot iTXt chunk carrying the draw
+  // instructions + UUID — Ctrl+V prefers those over the pixels.
+  // Ctrl+C writes the flattened PNG (for external pasting) plus, when a
+  // scene payload is given, a TinyShot iTXt chunk carrying the draw
+  // instructions + UUID — Ctrl+V prefers those over the pixels. Windows
+  // re-encodes clipboard PNGs through DIB and drops ancillary chunks, so
+  // the payload is also written as a custom format, which survives.
+  ipcMain.handle('editor:copy', async (_e, args: { dataUrl: string; payload?: string }) => {
+    let png = Buffer.from(args.dataUrl.replace(/^data:image\/png;base64,/, ''), 'base64');
+    if (args.payload) png = injectChunk(png, 'TinyShot', args.payload);
+    await clipboard.write([new ClipboardItem({
+      'image/png': new Blob([png], { type: 'image/png' }),
+      ...(args.payload ? { 'application/x-tinyshot-scene': args.payload } : {}),
+    })]);
   });
-  ipcMain.handle('editor:readClipboard', async () => {
+  ipcMain.handle('editor:readClipboard', async (): Promise<{ dataUrl: string | null; payload: string | null }> => {
+    let dataUrl: string | null = null;
+    let payload: string | null = null;
     for (const item of await clipboard.read()) {
-      if (!item.types.includes('image/png')) continue;
-      const png = Buffer.from(await (await item.getType('image/png')).arrayBuffer());
-      return `data:image/png;base64,${png.toString('base64')}`;
+      const sceneType = item.types.find((t) => t.includes('application/x-tinyshot-scene'));
+      if (!payload && sceneType) {
+        const v = (await item.getType(sceneType)) as Blob | string;
+        payload = typeof v === 'string' ? v : await v.text();
+      }
+      if (!dataUrl && item.types.includes('image/png')) {
+        const png = Buffer.from(new Uint8Array(await (await item.getType('image/png')).arrayBuffer()));
+        dataUrl = `data:image/png;base64,${png.toString('base64')}`;
+        if (!payload) payload = extractChunk(png, 'TinyShot');
+      }
     }
-    return null;
+    return { dataUrl, payload };
   });
 }
 

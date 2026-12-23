@@ -21,8 +21,10 @@ export interface TinyshotApi {
   stashCanvas(args: { file: string; json: string }): Promise<void>;
   readStash(file: string): Promise<string | null>;
   clearStash(file: string): Promise<void>;
-  copyImage(dataUrl: string): Promise<void>;
-  readClipboard(): Promise<string | null>;
+  copyImage(args: { dataUrl: string; payload?: string }): Promise<void>;
+  readClipboard(): Promise<{ dataUrl: string | null; payload: string | null }>;
+  resolveRef(ref: { stem: string; dateFolder: string }): Promise<string | null>;
+  hasCanvas(file: string): Promise<boolean>;
   onOverlayInit(cb: (args: { origin: { x: number; y: number } }) => void): void;
   overlayMouse(type: string, x: number, y: number): void;
   onOverlayMouse(cb: (msg: { type: string; x: number; y: number }) => void): void;
@@ -51,8 +53,10 @@ const api: TinyshotApi = {
   stashCanvas: (args) => ipcRenderer.invoke('editor:stash', args),
   readStash: (file) => ipcRenderer.invoke('editor:readStash', file),
   clearStash: (file) => ipcRenderer.invoke('editor:clearStash', file),
-  copyImage: (dataUrl) => ipcRenderer.invoke('editor:copy', dataUrl),
+  copyImage: (args) => ipcRenderer.invoke('editor:copy', args),
   readClipboard: () => ipcRenderer.invoke('editor:readClipboard'),
+  resolveRef: (ref) => ipcRenderer.invoke('editor:resolveRef', ref),
+  hasCanvas: (file) => ipcRenderer.invoke('editor:hasCanvas', file),
   onOverlayInit: (cb) => ipcRenderer.on('overlay:init', (_e, args) => cb(args)),
   overlayMouse: (type, x, y) => ipcRenderer.send('overlay:mouse', { type, x, y }),
   onOverlayMouse: (cb) => ipcRenderer.on('overlay:mouse', (_e, msg) => cb(msg)),

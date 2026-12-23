@@ -10,13 +10,30 @@ import { UndoStack } from '../shared/undoStack.js';
 type Tool = 'select' | 'rect' | 'ellipse' | 'arrow' | 'blur' | 'text' | 'erase';
 type Kind = 'base' | 'paste' | 'rect' | 'ellipse' | 'arrow' | 'text' | 'blur' | 'erase';
 
+/** Image reference: the original screenshot, by stem + date folder (never an absolute path). */
+interface ImageRef { stem: string; dateFolder: string; }
+
 interface Serialized {
   kind: Kind;
   x: number; y: number; width: number; height: number;
   scaleX: number; scaleY: number;
-  src?: string; text?: string; fontSize?: number; stroke?: string; strokeWidth?: number; fill?: string;
+  src?: string; ref?: ImageRef; text?: string; fontSize?: number; stroke?: string; strokeWidth?: number; fill?: string;
   points?: number[]; blurRadius?: number;
 }
+
+/** `{stem, dateFolder}` for a screenshot path (no node:path in the renderer). */
+function refOf(file: string): ImageRef {
+  const parts = file.split(/[\\/]+/);
+  const idx = parts.lastIndexOf('screenshots');
+  const stem = parts[parts.length - 1].replace(/\.png$/i, '');
+  const next = idx >= 0 ? parts[idx + 1] ?? '' : '';
+  return { stem, dateFolder: /^\d{8}$/.test(next) ? next : '' };
+}
+
+const getRef = (n: Konva.Node): ImageRef | undefined => (n as Konva.Node & { tinyshotRef?: ImageRef }).tinyshotRef;
+const setRef = (n: Konva.Node, ref: ImageRef): void => {
+  (n as Konva.Node & { tinyshotRef?: ImageRef }).tinyshotRef = ref;
+};
 
 const $ = <T extends HTMLElement>(id: string): T => document.getElementById(id) as T;
 const holder = document.getElementById('stageHolder') as HTMLDivElement;
@@ -35,7 +52,7 @@ let currentFile = '';
 let baseImage: HTMLImageElement | null = null;
 let settings: Settings | null = null;
 const stateByFile = new Map<string, Serialized[]>();
-let clipboardDataUrl: string | null = null;
+let clipboardMem: { dataUrl: string; payload?: string } | null = null;
 let dragStart: { x: number; y: number } | null = null;
 let preview: Konva.Node | null = null;
 
@@ -153,9 +170,11 @@ function gaussianPatch(region: Rect, radius = 8): string {
 }
 
 function serialize(): Serialized[] {
-  return layer.children
-    .filter((n) => n !== tr)
-    .map((n) => {
+  return serializeNodes(layer.children.filter((n) => n !== tr));
+}
+
+function serializeNodes(nodes: Konva.Node[]): Serialized[] {
+  return nodes.map((n) => {
       const r = n.getClientRect({ relativeTo: stage });
       // Ellipse x/y are its centre, but rebuild expects the top-left; and
       // client-rect sizes already include the node scale (reapplied by
@@ -170,7 +189,9 @@ function serialize(): Serialized[] {
         height: r.height / (n.scaleY() || 1) - strokeW,
         scaleX: n.scaleX(), scaleY: n.scaleY(),
       };
-      if (n instanceof KonvaGlobal.Image && (n.attrs.image as HTMLImageElement).src) base.src = (n.attrs.image as HTMLImageElement).src;
+      const ref = getRef(n);
+      if (ref) base.ref = ref;
+      else if (n instanceof KonvaGlobal.Image && (n.attrs.image as HTMLImageElement).src) base.src = (n.attrs.image as HTMLImageElement).src;
       if (n instanceof KonvaGlobal.Text) { base.text = n.text(); base.fontSize = n.fontSize(); base.fill = n.fill() as string; }
       if (n instanceof KonvaGlobal.Shape) {
         base.stroke = n.stroke() as string | undefined;
@@ -196,11 +217,25 @@ async function restore(items: Serialized[], isStale: () => boolean = () => false
   layer.batchDraw();
 }
 
-async function rebuild(s: Serialized, isStale: () => boolean = () => false): Promise<void> {
+async function rebuild(s: Serialized, isStale: () => boolean = () => false): Promise<Konva.Node | null> {
   let node: Konva.Node | null = null;
-  if ((s.kind === 'base' || s.kind === 'paste') && s.src) {
+  if ((s.kind === 'base' || s.kind === 'paste') && s.ref) {
+    // Reference: screenshots first, then the scrapheap; missing everywhere
+    // becomes a "Reference not found" placeholder that keeps the ref.
+    const dataUrl = await window.tinyshot.resolveRef(s.ref);
+    if (isStale()) return null;
+    if (!dataUrl) {
+      node = new KonvaGlobal.Text({ x: s.x, y: s.y, width: s.width, text: 'Reference not found', fontSize: 16, fill: '#c0392b', draggable: true });
+    } else {
+      const img = await loadImage(dataUrl);
+      if (isStale()) return null;
+      if (s.kind === 'base') baseImage = img;
+      node = new KonvaGlobal.Image({ image: img, x: s.x, y: s.y, width: s.width, height: s.height, draggable: true });
+    }
+    setRef(node, s.ref);
+  } else if ((s.kind === 'base' || s.kind === 'paste') && s.src) {
     const img = await loadImage(s.src);
-    if (isStale()) return; // don't add a node to a layer a newer open cleared
+    if (isStale()) return null; // don't add a node to a layer a newer open cleared
     if (s.kind === 'base') baseImage = img;
     node = new KonvaGlobal.Image({ image: img, x: s.x, y: s.y, width: s.width, height: s.height, draggable: true });
   } else if (s.kind === 'rect') {
@@ -214,15 +249,15 @@ async function rebuild(s: Serialized, isStale: () => boolean = () => false): Pro
   } else if (s.kind === 'blur') {
     const src = s.src ?? gaussianPatch({ x: s.x, y: s.y, width: s.width, height: s.height }, s.blurRadius);
     const img = await loadImage(src);
-    if (isStale()) return;
+    if (isStale()) return null;
     node = new KonvaGlobal.Image({ image: img, x: s.x, y: s.y, width: s.width, height: s.height, draggable: true });
   } else if (s.kind === 'erase') {
     node = new KonvaGlobal.Rect({ x: s.x, y: s.y, width: s.width, height: s.height, fillPatternImage: new Image(), draggable: true });
     const pattern = await loadImage(checkerboard());
-    if (isStale()) return;
+    if (isStale()) return null;
     (node as Konva.Rect).fillPatternImage(pattern);
   }
-  if (!node) return;
+  if (!node) return null;
   tag(node, s.kind);
   node.scale({ x: s.scaleX, y: s.scaleY });
   wire(node);
@@ -230,6 +265,7 @@ async function rebuild(s: Serialized, isStale: () => boolean = () => false): Pro
   tr.moveToTop();
   layer.batchDraw();
   fitCanvas();
+  return node;
 }
 
 // Group drag is Konva Transformer's built-in multi-node proxy: no manual sync.
@@ -587,7 +623,7 @@ function saveCurrent(): Promise<void> {
     // the flattened _canvas.png, and restoring that as base would duplicate
     // every annotation on top of itself.
     const base = items.find((i) => i.kind === 'base');
-    if (base) base.src = await window.tinyshot.readOriginal(file);
+    if (base && !base.ref) base.src = await window.tinyshot.readOriginal(file);
     await window.tinyshot.saveEditor({ file, dataUrl, scene: JSON.stringify({ v: 1, savedAt: new Date().toISOString(), items }) });
   });
   saveQueue = run.catch(() => {}); // a failed save must not jam the queue
@@ -606,7 +642,7 @@ function scheduleAutoSave(): void {
   autoSaveTimer = setTimeout(() => void saveCurrent(), 500);
 }
 
-async function loadBaseImage(dataUrl: string, isStale: () => boolean = () => false): Promise<void> {
+async function loadBaseImage(dataUrl: string, isStale: () => boolean = () => false, refFile?: string): Promise<void> {
   layer.children.filter((n: Konva.Node) => n !== tr).forEach((n: Konva.Node) => n.destroy());
   tr.nodes([]);
   const img = await loadImage(dataUrl);
@@ -614,6 +650,9 @@ async function loadBaseImage(dataUrl: string, isStale: () => boolean = () => fal
   baseImage = img;
   const node = new KonvaGlobal.Image({ image: baseImage, x: 0, y: 0, width: baseImage.naturalWidth, height: baseImage.naturalHeight, draggable: true });
   tag(node, 'base');
+  // Only a pristine original gets a ref; a flattened _canvas load must stay
+  // an embedded src or its baked-in annotations would vanish on re-save.
+  if (refFile) setRef(node, refOf(refFile));
   wire(node);
   layer.add(node as Konva.Shape);
   tr.moveToTop();
@@ -654,8 +693,8 @@ async function openFile(file: string): Promise<void> {
     } catch { /* corrupt scene: fall through to the flattened canvas */ }
   }
   if (isStale()) return;
-  // Edited canvas if one exists, else the pristine original.
-  await loadBaseImage(await window.tinyshot.loadBase(file), isStale);
+  // Edited canvas if one exists, else the pristine original (ref-able).
+  await loadBaseImage(await window.tinyshot.loadBase(file), isStale, (await window.tinyshot.hasCanvas(file)) ? undefined : file);
 }
 
 /** Stash the current canvas, drop the canvas file, and show the original. */
@@ -664,7 +703,7 @@ async function revertToOriginal(file: string): Promise<void> {
   await window.tinyshot.stashCanvas({ file, json: JSON.stringify(serialize()) });
   await window.tinyshot.deleteCanvas(file);
   stateByFile.delete(file);
-  await loadBaseImage(await window.tinyshot.readOriginal(file));
+  await loadBaseImage(await window.tinyshot.readOriginal(file), () => false, file);
   undoStack.clear();
   refreshUndoButtons();
   await refreshFlow();
@@ -774,16 +813,42 @@ window.addEventListener('keydown', (e) => {
     e.preventDefault();
     void redo();
   } else if ((e.ctrlKey || e.metaKey) && e.code === 'KeyC') {
-    clipboardDataUrl = exportDataUrl();
-    void window.tinyshot.copyImage(clipboardDataUrl);
+    // Two payloads: flattened pixels for external apps, and a draw-instruction
+    // snapshot (embedded in the PNG as a chunk) for TinyShot pastes. A
+    // selection copies just those nodes; otherwise the whole canvas.
+    const selected = tr.nodes();
+    const items = serializeNodes(selected.length ? selected : layer.children.filter((n) => n !== tr));
+    const payload = currentFile
+      ? JSON.stringify({
+          v: 1,
+          uuid: crypto.randomUUID(),
+          savedAt: new Date().toISOString(),
+          // The base becomes a reference to the pristine original, demoted to
+          // 'paste' so it never overwrites baseImage on the target canvas.
+          items: items.map((s) => (s.kind === 'base' ? { ...s, kind: 'paste' as const, ref: refOf(currentFile), src: undefined } : s)),
+        })
+      : undefined;
+    const dataUrl = exportDataUrl();
+    clipboardMem = { dataUrl, payload };
+    void window.tinyshot.copyImage({ dataUrl, payload });
   } else if ((e.ctrlKey || e.metaKey) && e.code === 'KeyV') {
     e.preventDefault();
     const p = pointerPos();
+    const forcePixels = e.shiftKey; // Ctrl+Shift+V ignores the chunk
     void window.tinyshot.readClipboard().then((system) => {
-      const src = system ?? clipboardDataUrl;
-      if (!src) return;
+      const clip = system.dataUrl || system.payload ? system : clipboardMem;
+      if (!clip) return;
+      if (clip.payload && !forcePixels) {
+        const items = parsePayload(clip.payload);
+        if (items?.length) {
+          pushUndo();
+          void appendItems(items, p);
+          return;
+        }
+      }
+      if (!clip.dataUrl) return;
       pushUndo();
-      void loadImage(src).then((img) => {
+      void loadImage(clip.dataUrl).then((img) => {
         const offCanvas = p.x < 0 || p.y < 0 || p.x > stage.width() || p.y > stage.height();
         const node = new KonvaGlobal.Image({
           image: img,
@@ -808,6 +873,46 @@ window.addEventListener('keydown', (e) => {
     void saveCurrent();
   }
 });
+const PAYLOAD_KINDS: ReadonlySet<string> = new Set(['base', 'paste', 'rect', 'ellipse', 'arrow', 'text', 'blur', 'erase']);
+
+/** Validate a clipboard chunk payload (untrusted: any app can paste a PNG). */
+function parsePayload(json: string): Serialized[] | null {
+  try {
+    const parsed = JSON.parse(json) as { v?: number; items?: Serialized[] };
+    if (!parsed || parsed.v !== 1 || !Array.isArray(parsed.items) || parsed.items.length > 10000) return null;
+    for (const s of parsed.items) {
+      if (!s || !PAYLOAD_KINDS.has(s.kind)) return null;
+      for (const k of ['x', 'y', 'width', 'height', 'scaleX', 'scaleY'] as const) {
+        if (typeof s[k] !== 'number' || !Number.isFinite(s[k])) return null;
+      }
+      if (s.width < 1 || s.width > 100000 || s.height < 1 || s.height > 100000 || !s.scaleX || !s.scaleY) return null;
+      if (s.src !== undefined && !/^data:image\/png;base64,/.test(s.src)) return null;
+      if (s.ref !== undefined && (!/^[\w-]+$/.test(s.ref.stem ?? '') || !(s.ref.dateFolder === '' || /^\d{8}$/.test(s.ref.dateFolder ?? '')))) return null;
+    }
+    return parsed.items;
+  } catch {
+    return null;
+  }
+}
+
+/** Append instruction items at the pointer (bbox top-left), keeping z-order. */
+async function appendItems(items: Serialized[], anchor: { x: number; y: number }): Promise<void> {
+  const gen = openGeneration;
+  const isStale = (): boolean => gen !== openGeneration;
+  const dx = anchor.x - Math.min(...items.map((i) => i.x));
+  const dy = anchor.y - Math.min(...items.map((i) => i.y));
+  const added: Konva.Node[] = [];
+  for (const s of items) {
+    if (isStale()) return;
+    const node = await rebuild({ ...s, x: s.x + dx, y: s.y + dy }, isStale);
+    if (node) added.push(node);
+    if (isStale()) return;
+  }
+  if (added.length) tr.nodes(added as Konva.Shape[]);
+  fitCanvas();
+  scheduleAutoSave();
+}
+
 // Flush handshake: main asks on 'close', we await the queued save, then ack.
 window.tinyshot.onFlush(async () => {
   if (autoSaveTimer) { clearTimeout(autoSaveTimer); autoSaveTimer = null; }
