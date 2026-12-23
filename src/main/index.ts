@@ -1,4 +1,4 @@
-import { app, BrowserWindow, ClipboardItem, clipboard, desktopCapturer, dialog, globalShortcut, ipcMain, Menu, screen, Tray } from 'electron';
+import { app, BrowserWindow, ClipboardItem, clipboard, desktopCapturer, dialog, globalShortcut, ipcMain, Menu, nativeImage, screen, Tray } from 'electron';
 import fs from 'node:fs';
 import path from 'node:path';
 import { buildScreenshotPath } from '../shared/naming';
