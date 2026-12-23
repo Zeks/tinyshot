@@ -204,6 +204,12 @@ See `docs/npm-security.md` (checked 2026-12-23): exact pins + committed lockfile
 **Decision:** Commit locally as work lands, but push to `origin` only when the
 user explicitly asks. Never push as part of finishing a task.
 
+## Q23 — Work on feature branches; ask before merging
+
+**Decision:** All work lands on a feature branch (e.g. `feature/<name>`), never
+directly on `master`. When the work is done, ask the user whether to merge it
+into `master` — never merge (or push `master`) without explicit approval.
+
 ## Still assumed (not yet asked)
 
 - `hhmmss` = 24-hour local time; default target folder = `Pictures/Screenshots` (to confirm)
