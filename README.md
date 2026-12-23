@@ -1,5 +1,8 @@
 # TinyShot
 
+> ⚠️ **Very rough first draft.** Expect rough edges, missing polish, and
+> things that may change without notice.
+
 A personal, cross-platform screenshotter. It lives in the system tray, captures a
 region of the screen with a global hotkey, and opens a canvas editor so you can
 annotate, blur, erase, and collage screenshots before saving.
