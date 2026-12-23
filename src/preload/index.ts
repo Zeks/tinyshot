@@ -10,7 +10,14 @@ export interface TinyshotApi {
   closeOverlay(): Promise<void>;
   listRecent(limit: number): Promise<string[]>;
   readImage(file: string): Promise<string>;
+  loadBase(file: string): Promise<string>;
+  readOriginal(file: string): Promise<string>;
   saveEditor(args: { file: string; dataUrl: string }): Promise<void>;
+  deleteCanvas(file: string): Promise<void>;
+  hasStash(file: string): Promise<boolean>;
+  stashCanvas(args: { file: string; json: string }): Promise<void>;
+  readStash(file: string): Promise<string | null>;
+  clearStash(file: string): Promise<void>;
   copyImage(dataUrl: string): Promise<void>;
   onOverlayInit(cb: (args: { scaleFactor: number; displayId: number }) => void): void;
   onEditorInit(cb: (args: { file: string }) => void): void;
@@ -24,7 +31,14 @@ const api: TinyshotApi = {
   closeOverlay: () => ipcRenderer.invoke('overlay:close'),
   listRecent: (limit) => ipcRenderer.invoke('editor:listRecent', limit),
   readImage: (file) => ipcRenderer.invoke('editor:readImage', file),
+  loadBase: (file) => ipcRenderer.invoke('editor:loadBase', file),
+  readOriginal: (file) => ipcRenderer.invoke('editor:readOriginal', file),
   saveEditor: (args) => ipcRenderer.invoke('editor:save', args),
+  deleteCanvas: (file) => ipcRenderer.invoke('editor:deleteCanvas', file),
+  hasStash: (file) => ipcRenderer.invoke('editor:hasStash', file),
+  stashCanvas: (args) => ipcRenderer.invoke('editor:stash', args),
+  readStash: (file) => ipcRenderer.invoke('editor:readStash', file),
+  clearStash: (file) => ipcRenderer.invoke('editor:clearStash', file),
   copyImage: (dataUrl) => ipcRenderer.invoke('editor:copy', dataUrl),
   onOverlayInit: (cb) => ipcRenderer.on('overlay:init', (_e, args) => cb(args)),
   onEditorInit: (cb) => ipcRenderer.on('editor:init', (_e, args) => cb(args)),

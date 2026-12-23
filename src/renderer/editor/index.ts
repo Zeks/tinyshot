@@ -499,18 +499,9 @@ async function saveCurrent(): Promise<void> {
   await window.tinyshot.saveEditor({ file: currentFile, dataUrl });
 }
 
-async function openFile(file: string): Promise<void> {
-  if (currentFile) stateByFile.set(currentFile, serialize());
-  currentFile = file;
-  $('fileName').textContent = file.split(/[\\/]/).pop() ?? file;
-  const saved = stateByFile.get(file);
-  if (saved) {
-    restore(saved);
-    return;
-  }
+async function loadBaseImage(dataUrl: string): Promise<void> {
   layer.children.filter((n: Konva.Node) => n !== tr).forEach((n: Konva.Node) => n.destroy());
   tr.nodes([]);
-  const dataUrl = await window.tinyshot.readImage(file);
   baseImage = await loadImage(dataUrl);
   const node = new KonvaGlobal.Image({ image: baseImage, x: 0, y: 0, width: baseImage.naturalWidth, height: baseImage.naturalHeight, draggable: true });
   tag(node, 'base');
@@ -520,16 +511,85 @@ async function openFile(file: string): Promise<void> {
   fitCanvas();
 }
 
+function markActive(file: string): void {
+  flowEl.querySelectorAll<HTMLImageElement>('img').forEach((img) => img.classList.toggle('active', img.title === file));
+}
+
+async function openFile(file: string): Promise<void> {
+  if (currentFile) stateByFile.set(currentFile, serialize());
+  currentFile = file;
+  $('fileName').textContent = file.split(/[\\/]/).pop() ?? file;
+  markActive(file);
+  const saved = stateByFile.get(file);
+  if (saved) {
+    restore(saved);
+    return;
+  }
+  // Edited canvas if one exists, else the pristine original.
+  await loadBaseImage(await window.tinyshot.loadBase(file));
+}
+
+/** Stash the current canvas, drop the canvas file, and show the original. */
+async function revertToOriginal(file: string): Promise<void> {
+  if (file !== currentFile) await openFile(file);
+  await window.tinyshot.stashCanvas({ file, json: JSON.stringify(serialize()) });
+  await window.tinyshot.deleteCanvas(file);
+  stateByFile.delete(file);
+  await loadBaseImage(await window.tinyshot.readOriginal(file));
+  await refreshFlow();
+}
+
+/** Bring back a stashed canvas (until relaunch), replacing the current view. */
+async function restoreStashed(file: string): Promise<void> {
+  const json = await window.tinyshot.readStash(file);
+  if (!json) return;
+  if (file !== currentFile) await openFile(file);
+  const items = JSON.parse(json) as Serialized[];
+  stateByFile.set(file, items);
+  await restore(items);
+  await window.tinyshot.clearStash(file);
+  await refreshFlow();
+}
+
+let flowMenu: HTMLDivElement | null = null;
+function closeFlowMenu(): void {
+  flowMenu?.remove();
+  flowMenu = null;
+}
+async function showFlowMenu(file: string, x: number, y: number): Promise<void> {
+  closeFlowMenu();
+  const menu = document.createElement('div');
+  menu.className = 'flowMenu';
+  menu.style.left = `${x}px`;
+  menu.style.top = `${y}px`;
+  const add = (label: string, fn: () => Promise<void>): void => {
+    const b = document.createElement('button');
+    b.textContent = label;
+    b.addEventListener('click', () => { closeFlowMenu(); void fn(); });
+    menu.appendChild(b);
+  };
+  if (await window.tinyshot.hasStash(file)) add('Restore canvas', () => restoreStashed(file));
+  add('Revert to original', () => revertToOriginal(file));
+  document.body.appendChild(menu);
+  flowMenu = menu;
+}
+document.addEventListener('click', closeFlowMenu);
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeFlowMenu(); });
+
 async function refreshFlow(): Promise<void> {
   const files = await window.tinyshot.listRecent(100);
   flowEl.innerHTML = '';
   for (const file of files) {
     const img = document.createElement('img');
-    img.src = await window.tinyshot.readImage(file);
+    img.src = await window.tinyshot.loadBase(file);
     img.title = file;
     img.style.height = `${settings?.flowThumbSize ?? 120}px`;
     img.classList.toggle('active', file === currentFile);
     img.addEventListener('click', () => void openFile(file));
+    img.addEventListener('contextmenu', (e) => {
+      e.preventDefault();
+      void showFlowMenu(file, e.clientX, e.clientY);
+    });
     flowEl.appendChild(img);
   }
 }

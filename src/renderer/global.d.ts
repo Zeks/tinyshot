@@ -9,7 +9,14 @@ export interface TinyshotApi {
   closeOverlay(): Promise<void>;
   listRecent(limit: number): Promise<string[]>;
   readImage(file: string): Promise<string>;
+  loadBase(file: string): Promise<string>;
+  readOriginal(file: string): Promise<string>;
   saveEditor(args: { file: string; dataUrl: string }): Promise<void>;
+  deleteCanvas(file: string): Promise<void>;
+  hasStash(file: string): Promise<boolean>;
+  stashCanvas(args: { file: string; json: string }): Promise<void>;
+  readStash(file: string): Promise<string | null>;
+  clearStash(file: string): Promise<void>;
   copyImage(dataUrl: string): Promise<void>;
   onOverlayInit(cb: (args: { scaleFactor: number; displayId: number }) => void): void;
   onEditorInit(cb: (args: { file: string }) => void): void;

@@ -1,7 +1,7 @@
 import { app, BrowserWindow, ClipboardItem, clipboard, desktopCapturer, dialog, globalShortcut, ipcMain, Menu, nativeImage, screen, Tray } from 'electron';
 import fs from 'node:fs';
 import path from 'node:path';
-import { buildScreenshotPath } from '../shared/naming';
+import { buildScreenshotPath, canvasPathFor, tempPathFor, tempRoot } from '../shared/naming';
 import { DEFAULT_SETTINGS, parseSettings, type Settings } from '../shared/settings';
 import type { Rect } from '../shared/geometry';
 
@@ -192,12 +192,35 @@ function registerIpc(): void {
   });
   ipcMain.handle('overlay:close', () => overlayWin?.close());
   ipcMain.handle('editor:listRecent', (_e, limit: number) => listRecent(typeof limit === 'number' ? limit : 100));
-  ipcMain.handle('editor:readImage', (_e, file: string) => `data:image/png;base64,${fs.readFileSync(file).toString('base64')}`);
-  ipcMain.handle('editor:save', (_e, args: { file: string; dataUrl: string }) => {
-    const base64 = args.dataUrl.replace(/^data:image\/png;base64,/, '');
-    fs.mkdirSync(path.dirname(args.file), { recursive: true });
-    fs.writeFileSync(args.file, Buffer.from(base64, 'base64'));
+  const readDataUrl = (file: string): string => `data:image/png;base64,${fs.readFileSync(file).toString('base64')}`;
+  ipcMain.handle('editor:readImage', (_e, file: string) => readDataUrl(file));
+  // Load the edited canvas if one exists, else the pristine original.
+  ipcMain.handle('editor:loadBase', (_e, file: string) => {
+    const canvas = canvasPathFor(file);
+    return fs.existsSync(canvas) ? readDataUrl(canvas) : readDataUrl(file);
   });
+  ipcMain.handle('editor:readOriginal', (_e, file: string) => readDataUrl(file));
+  // Save always writes the _canvas copy; the original screenshot is never altered.
+  ipcMain.handle('editor:save', (_e, args: { file: string; dataUrl: string }) => {
+    const target = canvasPathFor(args.file);
+    const base64 = args.dataUrl.replace(/^data:image\/png;base64,/, '');
+    fs.mkdirSync(path.dirname(target), { recursive: true });
+    fs.writeFileSync(target, Buffer.from(base64, 'base64'));
+  });
+  ipcMain.handle('editor:deleteCanvas', (_e, file: string) => {
+    fs.rmSync(canvasPathFor(file), { force: true });
+  });
+  ipcMain.handle('editor:hasStash', (_e, file: string) => fs.existsSync(tempPathFor(file)));
+  ipcMain.handle('editor:stash', (_e, args: { file: string; json: string }) => {
+    const target = tempPathFor(args.file);
+    fs.mkdirSync(path.dirname(target), { recursive: true });
+    fs.writeFileSync(target, args.json, 'utf8');
+  });
+  ipcMain.handle('editor:readStash', (_e, file: string) => {
+    const target = tempPathFor(file);
+    return fs.existsSync(target) ? fs.readFileSync(target, 'utf8') : null;
+  });
+  ipcMain.handle('editor:clearStash', (_e, file: string) => fs.rmSync(tempPathFor(file), { force: true }));
   ipcMain.handle('editor:currentFile', () => currentEditorFile);
   ipcMain.handle('editor:copy', async (_e, dataUrl: string) => {
     const png = Buffer.from(dataUrl.replace(/^data:image\/png;base64,/, ''), 'base64');
@@ -211,6 +234,8 @@ app.whenReady().then(() => {
     return;
   }
   loadSettings();
+  // Reverted-canvas stashes only live until relaunch.
+  fs.rmSync(tempRoot(settings.targetFolder), { recursive: true, force: true });
   registerIpc();
   createTray();
   registerHotkey();

@@ -20,3 +20,31 @@ export function screenshotFileName(date: Date): string {
 export function buildScreenshotPath(targetFolder: string, date: Date): string {
   return path.join(targetFolder, 'screenshots', formatDateFolder(date), screenshotFileName(date));
 }
+
+/** Split a screenshot path into its target folder + date folder + stem. */
+function parseScreenshotPath(file: string): { targetFolder: string; dateFolder: string; stem: string } {
+  const parts = file.split(/[\\/]+/);
+  const idx = parts.lastIndexOf('screenshots');
+  const name = parts[parts.length - 1];
+  const stem = name.replace(/\.png$/i, '');
+  if (idx < 0) return { targetFolder: path.dirname(path.dirname(file)), dateFolder: '', stem };
+  return { targetFolder: parts.slice(0, idx).join(path.sep), dateFolder: parts[idx + 1] ?? '', stem };
+}
+
+/** canvases/YYYYMMDD/<stem>_canvas.png — the edited copy; the original is never altered. */
+export function canvasPathFor(file: string): string {
+  const { targetFolder, dateFolder, stem } = parseScreenshotPath(file);
+  return dateFolder
+    ? path.join(targetFolder, 'canvases', dateFolder, `${stem}_canvas.png`)
+    : path.join(targetFolder, 'canvases', `${stem}_canvas.png`);
+}
+
+/** temp/<stem>_canvas.json — a stashed (reverted) canvas, valid until relaunch. */
+export function tempPathFor(file: string): string {
+  const { targetFolder, stem } = parseScreenshotPath(file);
+  return path.join(targetFolder, 'temp', `${stem}_canvas.json`);
+}
+
+export function tempRoot(targetFolder: string): string {
+  return path.join(targetFolder, 'temp');
+}
