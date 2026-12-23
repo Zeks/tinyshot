@@ -120,17 +120,26 @@ async function captureAndSave(rect: Rect, displayId: number, scaleFactor: number
   return file;
 }
 
-function openEditor(file: string): void {
+function openEditor(file: string, displayId?: number): void {
   currentEditorFile = file;
+  const width = 1100;
+  const height = 800;
+  // Open on the display the screenshot was taken on, not the primary/last-used one.
+  const display = screen.getAllDisplays().find((d) => d.id === displayId) ?? screen.getPrimaryDisplay();
+  const x = Math.max(display.bounds.x, display.bounds.x + Math.floor((display.bounds.width - width) / 2));
+  const y = Math.max(display.bounds.y, display.bounds.y + Math.floor((display.bounds.height - height) / 2));
   if (editorWin && !editorWin.isDestroyed()) {
+    editorWin.setBounds({ x, y, width, height });
     editorWin.show();
     editorWin.focus();
     editorWin.webContents.send('editor:init', { file });
     return;
   }
   editorWin = new BrowserWindow({
-    width: 1100,
-    height: 800,
+    x,
+    y,
+    width,
+    height,
     title: 'TinyShot Editor',
     webPreferences: { preload: path.join(__dirname, '..', 'preload', 'index.js'), contextIsolation: true, nodeIntegration: false },
   });
@@ -178,7 +187,7 @@ function registerIpc(): void {
   ipcMain.handle('overlay:capture', async (_e, args: { rect: Rect; displayId: number; scaleFactor: number }) => {
     const file = await captureAndSave(args.rect, args.displayId, args.scaleFactor);
     overlayWin?.close();
-    openEditor(file);
+    openEditor(file, args.displayId);
     return file;
   });
   ipcMain.handle('overlay:close', () => overlayWin?.close());
