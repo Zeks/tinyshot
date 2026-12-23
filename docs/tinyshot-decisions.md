@@ -1,0 +1,162 @@
+# TinyShot — Decisions
+
+> Recorded one question at a time. Free-text answers preserved verbatim where given.
+
+## Q1 — Tech stack
+
+**Status:** Decided.
+
+**Constraint (verbatim):**
+> let's narrow it down a bit: tech must support canvas extension later since I want to compose multiple screenshots from something line a flow element on the bottom of the post screenshot window keeping the recent screenshots for grabbing them and collaging
+
+**Decision:** Electron + Konva/Fabric (Recommended)
+
+**Implication:** The editor must grow from one screenshot on a canvas into a collage canvas with a recent-screenshots strip (flow element) at the bottom of the post-screenshot window, from which screenshots can be dragged/grabbed onto the canvas. Konva/Fabric handles drag, layers, undo, collage.
+
+## Q2 — Platforms / order
+
+**Decision:** Linux and Windows only. Mostly concerned about Windows 11 for now.
+
+**Implication:** No macOS. Linux (X11 vs Wayland) deferred until Windows 11 works; do not block v1 on Wayland global hotkeys/capture.
+
+## Q3 — Default hotkey
+
+**Decision:** Ctrl+PrintScreen (`ctrl-ptrinscreen`)
+
+**Note:** Settings will allow rebinding by pressing keys. Warn if Ctrl+PrintScreen is already taken by the OS/another app.
+
+## Q4 — Multi-monitor capture
+
+**Decision:** Only the monitor under the cursor.
+
+**Implication:** One overlay window on the display containing the cursor at hotkey-press time. Rectangle cannot cross monitors (v1).
+
+## Q5 — Rectangle-icon re-drag meaning
+
+**Decision (verbatim):**
+> clicking rectangle icon resumes the drag mode, edges snap to cursor and follow it until mouse is released again. rectangle reacts to SINGLE click
+
+Single click on the rectangle icon resumes drag mode (no press-and-drag on the icon itself). The rectangle then follows the cursor until the mouse is released again.
+
+### Q5 follow-up — which edge snaps?
+
+**Decision:** Bottom-right corner (Recommended)
+
+Top-left stays fixed; bottom-right follows the cursor, so the rectangle enlarges (or shrinks, if dragged up/left).
+
+## Q6 — Editor save behaviour
+
+**Decision:** Overwrite original PNG (Recommended)
+
+Edits replace the file already saved on tick (`screenshots/YYYYMMDD/YYYYMMDD_hhmmss.png`); closing the editor returns to tray. No Save As in v1.
+
+## Q7 — Draw-shapes set
+
+**Decision (verbatim):**
+> shapes and arrows need to be separate dropdowns. for now rect and ellipse, simple arrow in its own dropdown
+
+**Implication:** Two separate toolbar dropdowns: Shapes (rectangle, ellipse for now) and Arrows (simple arrow for now). No line/freehand/highlighter in v1.
+
+## Q8 — Erase meaning
+
+**Decision:** Drag rectangle → transparent (Recommended)
+
+Drag a rectangle; that area becomes PNG alpha (transparent). No brush in v1.
+
+## Q9 — Blur meaning
+
+**Decision:** Pixelate / mosaic (Recommended)
+
+Drag a rectangle; that area becomes a blocky mosaic. Strength = block size (default fixed for v1 unless noted otherwise).
+
+## Q10 — Distribution
+
+**Decision:** Portable zip / exe only
+
+No installer, no auto-update in v1. Unzip and run; app starts in tray.
+
+---
+
+## Summary
+
+| # | Decision |
+|---|---|
+| Q1 | Electron + Konva/Fabric (web canvas, for future collage) |
+| Q2 | Linux + Windows only; Windows 11 first |
+| Q3 | Default hotkey Ctrl+PrintScreen (rebindable in Settings) |
+| Q4 | Overlay only on monitor under cursor |
+| Q5 | Rectangle icon: single click resumes drag; top-left fixed, bottom-right follows cursor until release |
+| Q6 | Editor overwrites original PNG; close returns to tray |
+| Q7 | Separate Shapes (rect, ellipse) and Arrows (simple arrow) dropdowns |
+| Q8 | Erase = drag rectangle → transparent |
+| Q9 | Blur = drag rectangle → pixelate/mosaic |
+| Q10 | Portable zip/exe only |
+
+## Collage / Flow strip
+
+**Spec (verbatim):**
+> when the user clicks on another screenshot in the flow below the canvas it is put up, the user then can press ctrl-c, then navigate to the latest canvas (it is stored in the state it was) and press ctrl-v, at this moment the other screenshot is dropped on the canvas as a separate draggable element, the let upper corher of the new screenshot is placed where the cursor is.
+
+**Interpretation:**
+- Flow strip below the canvas shows other (recent) screenshots.
+- Clicking one in the strip "puts it up" (preview / brings it forward).
+- Ctrl-C copies that screenshot.
+- Navigate back to the latest canvas — its state is preserved as it was.
+- Ctrl-V drops the copied screenshot onto that canvas as a separate draggable element.
+- The new element's top-left corner is placed at the current cursor position.
+
+## Q11 — 'Put up' meaning / number of canvases
+
+**Decision:** Replaces current canvas
+
+Clicking a flow item swaps the single editor canvas to that screenshot. The previous canvas is saved in state and returns when its flow item is clicked again. One editor window.
+
+## Q12 — What Ctrl-C copies
+
+**Decision:** Current edited canvas (Recommended)
+
+Flattened PNG of the canvas exactly as it looks now, annotations and pasted elements included.
+
+## Q13 — Paste size / cursor
+
+**Decision:** Native size, top-left at cursor (Recommended)
+
+Full resolution, aspect kept. Top-left corner at the current cursor position. (Off-canvas cursor: place at canvas centre — assumed.)
+
+## Q14 — Flow contents
+
+**Decision (verbatim):**
+> recent 100 scrollable. size of the elements in the flow is settable with a slider below it (it scales as needed) and enlarges the flow relative to canvas vertically
+
+**Implication:** The flow shows the most recent 100 screenshots, scrollable. A slider below the flow sets the thumbnail/element size; larger thumbnails enlarge the flow area vertically at the expense of the canvas (canvas resizes accordingly). Order assumed newest first; slider value assumed persisted in Settings/state.
+
+## Q15 — Pasted element tools
+
+**Decision:** Drag + corner resize + Delete key (Recommended)
+
+Drag to move; corner handles resize keeping aspect; Delete removes the selected element. No rotate / layer-order controls in v1.
+
+## Q16 — Every canvas item is draggable, resizable, deletable
+
+**Decision (verbatim):**
+> every item on the canvas needs to be draggable, resizable and deletable.
+
+**Scope:** Applies to *every* canvas item — the base screenshot, shapes (rectangle, ellipse), arrows, text, blur regions, erase regions, and pasted screenshots — not just pasted elements (Q15).
+
+**Implications:**
+- All tools produce selectable Konva nodes with a Transformer (drag + resize handles); `Delete` removes the selected item.
+- Blur and erase must be **non-destructive region objects**, re-applied when rendering/exporting — not baked into the base image on creation. Deleting a blur/erase region restores the underlying pixels; resizing it re-applies the effect to the new area.
+- Base screenshot: draggable (original spec) and resizable; resizing it resizes the canvas (Q17).
+- Shapes/arrows/text resize freely; pasted screenshots keep aspect on corner resize (Q15).
+
+## Q17 — Canvas auto-accommodates all elements
+
+**Decision (verbatim):**
+> canvas always tries to accomodate all elemetnts on it, if there's just one screenshot - it will resize with the screenshot
+
+**Implication:** The canvas is the union (bounding box) of all items on it. It grows when an item is moved/resized/pasted outside it, and shrinks when items are deleted or pulled back in. With a single screenshot, the canvas is exactly that screenshot — resizing the base resizes the canvas. Export uses this bounding box (items at negative/off-origin positions shift so the top-left of the union is the export origin).
+
+## Still assumed (not yet asked)
+
+- `hhmmss` = 24-hour local time; default target folder = `Pictures/Screenshots` (to confirm)
+- Esc cancels overlay; minimum rectangle size; text tool font/size; undo/redo; zoom/pan in editor; start-on-login
