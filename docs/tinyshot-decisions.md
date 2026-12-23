@@ -199,6 +199,11 @@ See `docs/npm-security.md` (checked 2026-12-23): exact pins + committed lockfile
 - A refactor lands with `npm test` + `npm run build` + the affected e2e
   scenarios green, and behaviour unchanged.
 
+## Q22 — Push only on user request
+
+**Decision:** Commit locally as work lands, but push to `origin` only when the
+user explicitly asks. Never push as part of finishing a task.
+
 ## Still assumed (not yet asked)
 
 - `hhmmss` = 24-hour local time; default target folder = `Pictures/Screenshots` (to confirm)
