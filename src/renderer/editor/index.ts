@@ -186,10 +186,11 @@ async function rebuild(s: Serialized): Promise<void> {
   fitCanvas();
 }
 
-let dragGroup: Map<Konva.Node, { x: number; y: number }> | null = null;
+let dragGroup: { leader: Konva.Node; starts: Map<Konva.Node, { x: number; y: number }> } | null = null;
 
 function wire(node: Konva.Node): void {
   node.on('click tap', (e: Konva.KonvaEventObject<MouseEvent>) => {
+    if (suppressClick) { suppressClick = false; return; } // click after a draw must not re-select what's underneath
     if (e.evt.ctrlKey || e.evt.metaKey) {
       const sel = tr.nodes();
       tr.nodes(sel.includes(node) ? sel.filter((n) => n !== node) : [...sel, node]);
@@ -202,15 +203,15 @@ function wire(node: Konva.Node): void {
   // Group drag: dragging one of several selected nodes moves them all together.
   node.on('dragstart', () => {
     const sel = tr.nodes();
-    dragGroup = sel.length > 1 && sel.includes(node) ? new Map(sel.map((n) => [n, { x: n.x(), y: n.y() }])) : null;
+    dragGroup = sel.length > 1 && sel.includes(node) ? { leader: node, starts: new Map(sel.map((n) => [n, { x: n.x(), y: n.y() }])) } : null;
   });
   node.on('dragmove', () => {
-    if (!dragGroup) return;
-    const start = dragGroup.get(node);
+    if (!dragGroup || dragGroup.leader !== node) return;
+    const start = dragGroup.starts.get(node);
     if (!start) return;
     const dx = node.x() - start.x;
     const dy = node.y() - start.y;
-    for (const [n, s] of dragGroup) if (n !== node) n.position({ x: s.x + dx, y: s.y + dy });
+    for (const [n, s] of dragGroup.starts) if (n !== node) n.position({ x: s.x + dx, y: s.y + dy });
     layer.batchDraw();
   });
   node.on('dragend', () => { dragGroup = null; });
@@ -329,6 +330,7 @@ stage.on('mouseup', () => {
   tr.moveToTop();
   tr.nodes([node]); // every created element is immediately selected, framed with handles
   tr.keepRatio(kind === 'blur');
+  suppressClick = true; // the click following this mouseup must not re-select the item underneath
   setTool('select');
   fitCanvas();
 });
