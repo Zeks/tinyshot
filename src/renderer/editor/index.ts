@@ -186,8 +186,7 @@ async function rebuild(s: Serialized): Promise<void> {
   fitCanvas();
 }
 
-let dragGroup: { leader: Konva.Node; starts: Map<Konva.Node, { x: number; y: number }> } | null = null;
-
+// Group drag is Konva Transformer's built-in multi-node proxy: no manual sync.
 function wire(node: Konva.Node): void {
   node.on('click tap', (e: Konva.KonvaEventObject<MouseEvent>) => {
     if (suppressClick) { suppressClick = false; return; } // click after a draw must not re-select what's underneath
@@ -199,31 +198,6 @@ function wire(node: Konva.Node): void {
       tr.keepRatio(kindOf(node) === 'paste' || kindOf(node) === 'base' || kindOf(node) === 'blur');
     }
     layer.batchDraw();
-  });
-  // Group drag: dragging one of several selected nodes moves them all together.
-  node.on('dragstart', () => {
-    if (dragGroup) return; // first dragstart wins; the other node is a follower
-    const sel = tr.nodes();
-    if (sel.length > 1 && sel.includes(node)) {
-      dragGroup = { leader: node, starts: new Map(sel.map((n) => [n, { x: n.x(), y: n.y() }])) };
-      // Freeze followers natively; dragmove positions them from the leader's delta.
-      for (const n of sel) if (n !== node) n.dragBoundFunc(() => dragGroup!.starts.get(n)!);
-    }
-  });
-  node.on('dragmove', () => {
-    if (!dragGroup) return;
-    const leaderStart = dragGroup.starts.get(dragGroup.leader);
-    if (!leaderStart) return;
-    // Re-apply from the leader's delta: Konva's lazy native drag can move a
-    // follower after the leader's handler already positioned it.
-    const dx = dragGroup.leader.x() - leaderStart.x;
-    const dy = dragGroup.leader.y() - leaderStart.y;
-    for (const [n, s] of dragGroup.starts) if (n !== dragGroup.leader) n.position({ x: s.x + dx, y: s.y + dy });
-    layer.batchDraw();
-  });
-  node.on('dragend', () => {
-    if (dragGroup) for (const n of dragGroup.starts.keys()) { n.draggable(true); n.dragBoundFunc(undefined); }
-    dragGroup = null;
   });
   node.on('dragend transformend', () => {
     if (kindOf(node) === 'blur' && node instanceof KonvaGlobal.Image) {
@@ -356,17 +330,6 @@ stage.on('mousedown', (e: Konva.KonvaEventObject<MouseEvent>) => {
   layer.add(selPreview as Konva.Shape);
 });
 stage.on('mousemove', () => {
-  // Last word on follower positions: Konva's lazy native drag can move a
-  // follower after its dragmove handler already placed it.
-  if (dragGroup) {
-    const leaderStart = dragGroup.starts.get(dragGroup.leader);
-    if (leaderStart) {
-      const dx = dragGroup.leader.x() - leaderStart.x;
-      const dy = dragGroup.leader.y() - leaderStart.y;
-      for (const [n, s] of dragGroup.starts) if (n !== dragGroup.leader) n.position({ x: s.x + dx, y: s.y + dy });
-      layer.batchDraw();
-    }
-  }
   if (!selStart || !selPreview) return;
   const r = normalizeRect(selStart.x, selStart.y, pointerPos().x, pointerPos().y);
   selPreview.position({ x: r.x, y: r.y });
@@ -388,14 +351,6 @@ stage.on('mouseup', () => {
   });
   tr.nodes(picked as Konva.Shape[]);
   layer.batchDraw();
-});
-stage.on('mousedown', (e: Konva.KonvaEventObject<MouseEvent>) => {
-  // Multi-selection: only the grabbed node drags natively; followers follow via dragmove.
-  const sel = tr.nodes();
-  if (sel.length > 1 && sel.includes(e.target)) for (const n of sel) if (n !== e.target) n.draggable(false);
-});
-stage.on('mouseup', () => {
-  if (dragGroup) for (const n of dragGroup.starts.keys()) n.draggable(true);
 });
 stage.on('click tap', (e: Konva.KonvaEventObject<MouseEvent>) => {
   if (suppressClick) { suppressClick = false; return; }
