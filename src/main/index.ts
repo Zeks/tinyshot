@@ -1,7 +1,7 @@
 import { app, BrowserWindow, ClipboardItem, clipboard, desktopCapturer, dialog, globalShortcut, ipcMain, Menu, nativeImage, screen, shell, Tray } from 'electron';
 import fs from 'node:fs';
 import path from 'node:path';
-import { buildScreenshotPath, canvasPathFor, scrapPathFor, tempPathFor, tempRoot } from '../shared/naming';
+import { buildScreenshotPath, canvasPathFor, scenePathFor, scrapPathFor, tempPathFor, tempRoot } from '../shared/naming';
 import { DEFAULT_SETTINGS, parseSettings, type Settings } from '../shared/settings';
 import type { Rect } from '../shared/geometry';
 
@@ -262,11 +262,18 @@ function registerIpc(): void {
   });
   ipcMain.handle('editor:readOriginal', (_e, file: string) => readDataUrl(file));
   // Save always writes the _canvas copy; the original screenshot is never altered.
-  ipcMain.handle('editor:save', (_e, args: { file: string; dataUrl: string }) => {
+  // The scene JSON beside it keeps the nodes separate so a relaunch rebuilds
+  // interactable elements instead of loading the flattened PNG as one image.
+  ipcMain.handle('editor:save', (_e, args: { file: string; dataUrl: string; scene?: string }) => {
     const target = canvasPathFor(args.file);
     const base64 = args.dataUrl.replace(/^data:image\/png;base64,/, '');
     fs.mkdirSync(path.dirname(target), { recursive: true });
     fs.writeFileSync(target, Buffer.from(base64, 'base64'));
+    if (args.scene) fs.writeFileSync(scenePathFor(args.file), args.scene, 'utf8');
+  });
+  ipcMain.handle('editor:readScene', (_e, file: string) => {
+    const target = scenePathFor(file);
+    return fs.existsSync(target) ? fs.readFileSync(target, 'utf8') : null;
   });
   ipcMain.handle('editor:saveAs', async (_e, args: { file: string; dataUrl: string }) => {
     const res = await dialog.showSaveDialog({
@@ -281,9 +288,10 @@ function registerIpc(): void {
   });
   ipcMain.handle('editor:deleteCanvas', (_e, file: string) => {
     fs.rmSync(canvasPathFor(file), { force: true });
+    fs.rmSync(scenePathFor(file), { force: true });
   });
   ipcMain.handle('editor:scrap', (_e, file: string) => {
-    const move = (src: string, kind: 'screenshot' | 'canvas'): void => {
+    const move = (src: string, kind: 'screenshot' | 'canvas' | 'scene'): void => {
       if (!fs.existsSync(src)) return;
       let dest = scrapPathFor(file, kind);
       if (fs.existsSync(dest)) {
@@ -297,6 +305,7 @@ function registerIpc(): void {
     };
     move(file, 'screenshot');
     move(canvasPathFor(file), 'canvas');
+    move(scenePathFor(file), 'scene');
     fs.rmSync(tempPathFor(file), { force: true });
   });
   ipcMain.handle('editor:hasStash', (_e, file: string) => fs.existsSync(tempPathFor(file)));

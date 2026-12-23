@@ -7,6 +7,21 @@ export interface Rect {
   height: number;
 }
 
+export interface Point {
+  x: number;
+  y: number;
+}
+
+/** Container (display) px -> stage coords: undo the stage's position + uniform zoom scale. */
+export function unzoomPoint(p: Point, offset: Point, scale: number): Point {
+  return { x: (p.x - offset.x) / scale, y: (p.y - offset.y) / scale };
+}
+
+/** Stage coords -> container (display) px: apply the stage's position + uniform zoom scale. */
+export function zoomPoint(p: Point, offset: Point, scale: number): Point {
+  return { x: p.x * scale + offset.x, y: p.y * scale + offset.y };
+}
+
 /** Normalize a drag from (x1,y1) to (x2,y2) into a positive-size rect. */
 export function normalizeRect(x1: number, y1: number, x2: number, y2: number): Rect {
   return {

@@ -12,7 +12,8 @@ export interface TinyshotApi {
   readImage(file: string): Promise<string>;
   loadBase(file: string): Promise<string>;
   readOriginal(file: string): Promise<string>;
-  saveEditor(args: { file: string; dataUrl: string }): Promise<void>;
+  saveEditor(args: { file: string; dataUrl: string; scene?: string }): Promise<void>;
+  readScene(file: string): Promise<string | null>;
   saveAs(args: { file: string; dataUrl: string }): Promise<string | null>;
   deleteCanvas(file: string): Promise<void>;
   scrap(file: string): Promise<void>;
@@ -39,6 +40,7 @@ const api: TinyshotApi = {
   loadBase: (file) => ipcRenderer.invoke('editor:loadBase', file),
   readOriginal: (file) => ipcRenderer.invoke('editor:readOriginal', file),
   saveEditor: (args) => ipcRenderer.invoke('editor:save', args),
+  readScene: (file) => ipcRenderer.invoke('editor:readScene', file),
   saveAs: (args) => ipcRenderer.invoke('editor:saveAs', args),
   deleteCanvas: (file) => ipcRenderer.invoke('editor:deleteCanvas', file),
   scrap: (file) => ipcRenderer.invoke('editor:scrap', file),

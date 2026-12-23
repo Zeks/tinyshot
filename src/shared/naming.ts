@@ -39,6 +39,14 @@ export function canvasPathFor(file: string): string {
     : path.join(targetFolder, 'canvases', `${stem}_canvas.png`);
 }
 
+/** canvases/YYYYMMDD/<stem>_canvas.json — durable serialized scene beside the flattened PNG. */
+export function scenePathFor(file: string): string {
+  const { targetFolder, dateFolder, stem } = parseScreenshotPath(file);
+  return dateFolder
+    ? path.join(targetFolder, 'canvases', dateFolder, `${stem}_canvas.json`)
+    : path.join(targetFolder, 'canvases', `${stem}_canvas.json`);
+}
+
 /** temp/<stem>_canvas.json — a stashed (reverted) canvas, valid until relaunch. */
 export function tempPathFor(file: string): string {
   const { targetFolder, stem } = parseScreenshotPath(file);
@@ -50,10 +58,10 @@ export function tempRoot(targetFolder: string): string {
 }
 
 /** scrap/screenshots|canvases/YYYYMMDD/<name> — deleted screenshot + its canvas. */
-export function scrapPathFor(file: string, kind: 'screenshot' | 'canvas'): string {
+export function scrapPathFor(file: string, kind: 'screenshot' | 'canvas' | 'scene'): string {
   const { targetFolder, dateFolder, stem } = parseScreenshotPath(file);
-  const name = kind === 'canvas' ? `${stem}_canvas.png` : `${stem}.png`;
-  const sub = kind === 'canvas' ? 'canvases' : 'screenshots';
+  const name = kind === 'scene' ? `${stem}_canvas.json` : kind === 'canvas' ? `${stem}_canvas.png` : `${stem}.png`;
+  const sub = kind === 'screenshot' ? 'screenshots' : 'canvases';
   return dateFolder
     ? path.join(targetFolder, 'scrap', sub, dateFolder, name)
     : path.join(targetFolder, 'scrap', sub, name);

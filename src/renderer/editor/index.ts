@@ -3,7 +3,7 @@ import type Konva from 'konva';
 // Konva ships UMD only; loaded via <script src="konva.js"> before this module.
 // The import above is type-only (elided at runtime); `KonvaGlobal` is the runtime global.
 const KonvaGlobal = (window as unknown as { Konva: typeof Konva }).Konva;
-import { normalizeRect, textFontSize, unionBounds, type Rect } from '../shared/geometry.js';
+import { normalizeRect, textFontSize, unionBounds, unzoomPoint, zoomPoint, type Point, type Rect } from '../shared/geometry.js';
 import type { Settings } from '../shared/settings.js';
 import { UndoStack } from '../shared/undoStack.js';
 
@@ -64,9 +64,17 @@ const tag = (n: Konva.Node, k: Kind): void => {
   (n as Konva.Node & { tinyshotKind?: Kind }).tinyshotKind = k;
 };
 
+/** Undo the stage zoom (position + scale) so display px become stage coords. */
+function unzoom(p: Point): Point {
+  return unzoomPoint(p, { x: stage.x(), y: stage.y() }, stage.scaleX());
+}
+function zoom(p: Point): Point {
+  return zoomPoint(p, { x: stage.x(), y: stage.y() }, stage.scaleX());
+}
+
 function pointerPos(): { x: number; y: number } {
   const p = stage.getPointerPosition();
-  return p ?? { x: 0, y: 0 };
+  return p ? unzoom(p) : { x: 0, y: 0 };
 }
 
 function color(): string {
@@ -149,8 +157,17 @@ function serialize(): Serialized[] {
     .filter((n) => n !== tr)
     .map((n) => {
       const r = n.getClientRect({ relativeTo: stage });
+      // Ellipse x/y are its centre, but rebuild expects the top-left; and
+      // client-rect sizes already include the node scale (reapplied by
+      // rebuild) and the stroke (half a strokeWidth on every side).
+      const isEllipse = kindOf(n) === 'ellipse';
+      const strokeW = n instanceof KonvaGlobal.Shape && n.stroke() ? (n.strokeWidth() ?? 0) : 0;
       const base: Serialized = {
-        kind: kindOf(n), x: n.x(), y: n.y(), width: r.width, height: r.height,
+        kind: kindOf(n),
+        x: isEllipse ? r.x + strokeW * (n.scaleX() || 1) / 2 : n.x(),
+        y: isEllipse ? r.y + strokeW * (n.scaleY() || 1) / 2 : n.y(),
+        width: r.width / (n.scaleX() || 1) - strokeW,
+        height: r.height / (n.scaleY() || 1) - strokeW,
         scaleX: n.scaleX(), scaleY: n.scaleY(),
       };
       if (n instanceof KonvaGlobal.Image && (n.attrs.image as HTMLImageElement).src) base.src = (n.attrs.image as HTMLImageElement).src;
@@ -252,22 +269,25 @@ function makeNode(kind: Kind, r: Rect): Konva.Node {
 /** After a text drag: show a blinking-caret textarea over the dragged area; Enter/blur commits it. */
 function startTextEdit(r: Rect): void {
   const fontSize = textFontSize(r.height);
+  // The textarea is a DOM overlay in container px, so zoom the stage rect back out.
+  const scale = stage.scaleX();
+  const d = zoom({ x: r.x, y: r.y });
   const ta = document.createElement('textarea');
   ta.className = 'textEdit';
-  ta.style.left = `${r.x}px`;
-  ta.style.top = `${r.y}px`;
-  ta.style.width = `${r.width}px`;
-  ta.style.height = `${r.height}px`;
-  ta.style.fontSize = `${fontSize}px`;
+  ta.style.left = `${d.x}px`;
+  ta.style.top = `${d.y}px`;
+  ta.style.width = `${r.width * scale}px`;
+  ta.style.height = `${r.height * scale}px`;
+  ta.style.fontSize = `${fontSize * scale}px`;
   ta.style.color = color();
   ta.style.textAlign = 'right';
   holder.appendChild(ta);
   // Bold blinking caret bar pinned to the right edge of the dragged area.
   const caretBar = document.createElement('div');
   caretBar.className = 'textCaret';
-  caretBar.style.left = `${r.x + r.width - 6}px`;
-  caretBar.style.top = `${r.y + 2}px`;
-  caretBar.style.height = `${Math.max(4, r.height - 4)}px`;
+  caretBar.style.left = `${d.x + r.width * scale - 6}px`;
+  caretBar.style.top = `${d.y + 2}px`;
+  caretBar.style.height = `${Math.max(4, r.height * scale - 4)}px`;
   holder.appendChild(caretBar);
   let done = false;
   const finish = (commit: boolean): void => {
@@ -295,10 +315,15 @@ function startTextEdit(r: Rect): void {
   ta.focus();
 }
 
-/** Client coords -> stage coords (works outside the stage, via its bounding rect). */
-function stageCoords(e: MouseEvent): { x: number; y: number } {
+/** Client coords -> container px (works outside the stage, via its bounding rect). */
+function containerCoords(e: MouseEvent): { x: number; y: number } {
   const rc = (holder.firstElementChild as HTMLElement).getBoundingClientRect();
   return { x: e.clientX - rc.left, y: e.clientY - rc.top };
+}
+
+/** Client coords -> stage coords (undoes the zoom; works outside the stage). */
+function stageCoords(e: MouseEvent): { x: number; y: number } {
+  return unzoom(containerCoords(e));
 }
 
 /** Grow the canvas so p is inside it. Shifting (when p is left/above) happens once per drag. */
@@ -403,7 +428,7 @@ function actualSize(): void {
 wrap.addEventListener('wheel', (e) => {
   if (!e.ctrlKey) return;
   e.preventDefault();
-  const p = stageCoords(e);
+  const p = containerCoords(e); // wheel math is in display px, before unzooming
   const oldScale = stage.scaleX();
   const newScale = Math.min(4, Math.max(0.25, oldScale * (e.deltaY < 0 ? 1.1 : 1 / 1.1)));
   if (newScale === oldScale) return;
@@ -542,8 +567,14 @@ function exportDataUrl(): string {
 async function saveCurrent(): Promise<void> {
   if (!currentFile) return;
   const dataUrl = exportDataUrl();
-  stateByFile.set(currentFile, serialize());
-  await window.tinyshot.saveEditor({ file: currentFile, dataUrl });
+  const items = serialize();
+  stateByFile.set(currentFile, items);
+  // The base must stay the pristine original: after a save, loadBase() returns
+  // the flattened _canvas.png, and restoring that as base would duplicate
+  // every annotation on top of itself.
+  const base = items.find((i) => i.kind === 'base');
+  if (base) base.src = await window.tinyshot.readOriginal(currentFile);
+  await window.tinyshot.saveEditor({ file: currentFile, dataUrl, scene: JSON.stringify(items) });
 }
 
 async function saveAs(): Promise<void> {
@@ -583,8 +614,20 @@ async function openFile(file: string): Promise<void> {
   markActive(file);
   const saved = stateByFile.get(file);
   if (saved) {
-    restore(saved);
+    await restore(saved);
     return;
+  }
+  // Durable scene first: rebuilds separate, interactable nodes on relaunch.
+  const scene = await window.tinyshot.readScene(file);
+  if (scene) {
+    try {
+      const items = JSON.parse(scene) as Serialized[];
+      if (items.length) {
+        stateByFile.set(file, items);
+        await restore(items);
+        return;
+      }
+    } catch { /* corrupt scene: fall through to the flattened canvas */ }
   }
   // Edited canvas if one exists, else the pristine original.
   await loadBaseImage(await window.tinyshot.loadBase(file));

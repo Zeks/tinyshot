@@ -48,7 +48,7 @@ export async function connect(page) {
     const myId = ++id; pending.set(myId, resolve);
     ws.send(JSON.stringify({ id: myId, method, params }));
   });
-  const evalJs = async (expression) => (await send('Runtime.evaluate', { expression, returnByValue: true })).result.value;
+  const evalJs = async (expression) => (await send('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true })).result.value;
   await send('Runtime.enable');
   return { ws, send, evalJs };
 }

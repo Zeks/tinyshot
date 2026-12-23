@@ -1,6 +1,6 @@
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { buildScreenshotPath, canvasPathFor, scrapPathFor, screenshotFileName, tempPathFor, tempRoot } from '../src/shared/naming';
+import { buildScreenshotPath, canvasPathFor, scenePathFor, scrapPathFor, screenshotFileName, tempPathFor, tempRoot } from '../src/shared/naming';
 
 describe('screenshot naming', () => {
   it('uses YYYYMMDD_hhmmss.png in 24-hour local time', () => {
@@ -15,6 +15,11 @@ describe('screenshot naming', () => {
   it('maps a screenshot to canvases/YYYYMMDD/<stem>_canvas.png', () => {
     expect(canvasPathFor(path.join('C:\\shots', 'screenshots', '20261223', '20261223_150405.png'))).toBe(
       path.join('C:\\shots', 'canvases', '20261223', '20261223_150405_canvas.png'),
+    );
+  });
+  it('maps a screenshot to canvases/YYYYMMDD/<stem>_canvas.json beside the flattened PNG', () => {
+    expect(scenePathFor(path.join('C:\\shots', 'screenshots', '20261223', '20261223_150405.png'))).toBe(
+      path.join('C:\\shots', 'canvases', '20261223', '20261223_150405_canvas.json'),
     );
   });
   it('maps a screenshot to temp/<stem>_canvas.json under the target folder', () => {
