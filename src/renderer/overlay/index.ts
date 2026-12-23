@@ -30,6 +30,11 @@ function paint(): void {
   dimRight.style.cssText = `left:${x + width}px;top:${y}px;width:${w - x - width}px;height:${height}px`;
   selection.hidden = false;
   selection.style.cssText = `left:${x}px;top:${y}px;width:${width}px;height:${height}px`;
+  // Control block stays hidden while re-dragging; it reappears on release.
+  if (resumeAnchor) {
+    actions.hidden = true;
+    return;
+  }
   // Control block opens right next to the cursor (where the drag was lifted).
   const ax = actionsAnchor
     ? Math.max(0, Math.min(actionsAnchor.x + 12, w - 130))
