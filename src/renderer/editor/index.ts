@@ -356,6 +356,17 @@ stage.on('mousedown', (e: Konva.KonvaEventObject<MouseEvent>) => {
   layer.add(selPreview as Konva.Shape);
 });
 stage.on('mousemove', () => {
+  // Last word on follower positions: Konva's lazy native drag can move a
+  // follower after its dragmove handler already placed it.
+  if (dragGroup) {
+    const leaderStart = dragGroup.starts.get(dragGroup.leader);
+    if (leaderStart) {
+      const dx = dragGroup.leader.x() - leaderStart.x;
+      const dy = dragGroup.leader.y() - leaderStart.y;
+      for (const [n, s] of dragGroup.starts) if (n !== dragGroup.leader) n.position({ x: s.x + dx, y: s.y + dy });
+      layer.batchDraw();
+    }
+  }
   if (!selStart || !selPreview) return;
   const r = normalizeRect(selStart.x, selStart.y, pointerPos().x, pointerPos().y);
   selPreview.position({ x: r.x, y: r.y });
