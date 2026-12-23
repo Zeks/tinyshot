@@ -1,6 +1,6 @@
 import Konva from 'konva';
-import { normalizeRect, unionBounds, type Rect } from '../../shared/geometry';
-import type { Settings } from '../../shared/settings';
+import { normalizeRect, unionBounds, type Rect } from '../shared/geometry.js';
+import type { Settings } from '../shared/settings.js';
 
 type Tool = 'select' | 'rect' | 'ellipse' | 'arrow' | 'blur' | 'text' | 'erase';
 type Kind = 'base' | 'paste' | 'rect' | 'ellipse' | 'arrow' | 'text' | 'blur' | 'erase';

@@ -1,4 +1,4 @@
-import { normalizeRect, type Rect } from '../../shared/geometry';
+import { normalizeRect, type Rect } from '../shared/geometry.js';
 
 const $ = <T extends HTMLElement>(id: string): T => document.getElementById(id) as T;
 const dimTop = $('dim-top'), dimBottom = $('dim-bottom'), dimLeft = $('dim-left'), dimRight = $('dim-right');

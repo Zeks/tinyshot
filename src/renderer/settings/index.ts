@@ -1,4 +1,4 @@
-import type { Settings } from '../../shared/settings';
+import type { Settings } from '../shared/settings.js';
 
 const $ = <T extends HTMLElement>(id: string): T => document.getElementById(id) as T;
 const hotkeyBtn = $('hotkey');
