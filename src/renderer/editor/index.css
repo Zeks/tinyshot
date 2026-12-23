@@ -1,0 +1,14 @@
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { height: 100%; font-family: system-ui, sans-serif; }
+body { display: flex; flex-direction: column; overflow: hidden; }
+#toolbar { display: flex; gap: 8px; align-items: center; padding: 8px; border-bottom: 1px solid #ccc; flex-wrap: wrap; }
+#toolbar button.active { background: #1a7f37; color: #fff; }
+#canvasWrap { flex: 1; overflow: auto; background: #ddd; display: flex; align-items: flex-start; justify-content: center; padding: 16px; }
+#stageHolder { position: relative; }
+#flowWrap { border-top: 1px solid #ccc; display: flex; flex-direction: column; }
+#flow { display: flex; gap: 8px; overflow-x: auto; padding: 8px; }
+#flow img { border: 2px solid transparent; cursor: pointer; object-fit: contain; }
+#flow img.active { border-color: #1a7f37; }
+#flowControls { display: flex; gap: 8px; align-items: center; padding: 4px 8px; }
+#flowControls input { flex: 1; }
+#fileName { margin-left: auto; color: #555; }

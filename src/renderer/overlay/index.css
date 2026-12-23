@@ -1,0 +1,12 @@
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { width: 100%; height: 100%; overflow: hidden; cursor: crosshair; font-family: system-ui, sans-serif; }
+.dim { position: fixed; background: rgba(128, 128, 128, 0.45); }
+#selection { position: fixed; border: 2px solid #fff; box-shadow: 0 0 0 1px #000; pointer-events: none; }
+#actions { position: fixed; display: flex; gap: 6px; z-index: 10; }
+#actions[hidden] { display: none; }
+#actions button {
+  width: 36px; height: 36px; font-size: 18px; border-radius: 6px; border: 1px solid #555;
+  background: #fff; cursor: pointer;
+}
+#btn-cancel { color: #fff; background: #d33; border-color: #a00; }
+#btn-ok { color: #1a7f37; font-weight: bold; }

@@ -1,0 +1,9 @@
+* { box-sizing: border-box; }
+body { font-family: system-ui, sans-serif; padding: 20px; display: flex; flex-direction: column; gap: 14px; }
+label { display: flex; flex-direction: column; gap: 6px; font-weight: 600; }
+.row { display: flex; gap: 8px; align-items: center; }
+input[type='text'] { flex: 1; padding: 6px; }
+input[type='range'] { flex: 1; }
+button { padding: 6px 12px; cursor: pointer; }
+button.primary { background: #1a7f37; color: #fff; border: 0; }
+#status { color: #1a7f37; min-height: 1em; }

@@ -174,6 +174,15 @@ Drag to move; corner handles resize keeping aspect; Delete removes the selected 
 
 **Implication:** Prefer the performant approach when it costs little; accept the simpler/slower one when optimizing would blow up complexity. No premature optimization — but don't leave obvious wins (e.g. re-rendering the whole stage on each mousemove, re-scanning the screenshots folder on every flow refresh) on the table either.
 
+## Q20 — npm supply-chain safety is paramount
+
+**Decision (verbatim):**
+> google for recent npm security vulnerabilities before installing things. record it. my safety is paramount
+
+See `docs/npm-security.md` (checked 2026-12-23): exact pins + committed lockfile,
+`ignore-scripts=true` with a committed allowlist, ≥ 3-day version cooldown,
+`npm ci` + `npm audit` gate before any dependency commit.
+
 ## Still assumed (not yet asked)
 
 - `hhmmss` = 24-hour local time; default target folder = `Pictures/Screenshots` (to confirm)

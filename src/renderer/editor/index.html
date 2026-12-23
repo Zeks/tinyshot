@@ -1,0 +1,38 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <link rel="stylesheet" href="index.css" />
+  </head>
+  <body>
+    <div id="toolbar">
+      <button data-tool="select" class="active">Select</button>
+      <label>Shapes
+        <select id="shapeSelect">
+          <option value="rect">Rectangle</option>
+          <option value="ellipse">Ellipse</option>
+        </select>
+      </label>
+      <button id="shapeBtn">Draw shape</button>
+      <label>Arrows
+        <select id="arrowSelect"><option value="arrow">Simple arrow</option></select>
+      </label>
+      <button id="arrowBtn">Draw arrow</button>
+      <button data-tool="blur">Blur area</button>
+      <button data-tool="text">Place text</button>
+      <button data-tool="erase">Erase area</button>
+      <input id="color" type="color" value="#ff0000" title="Stroke / text colour" />
+      <input id="width" type="range" min="1" max="20" value="4" title="Stroke width" />
+      <span id="fileName"></span>
+    </div>
+    <div id="canvasWrap"><div id="stageHolder"></div></div>
+    <div id="flowWrap">
+      <div id="flow"></div>
+      <div id="flowControls">
+        <span>Flow size</span>
+        <input id="flowSize" type="range" min="40" max="400" step="10" />
+      </div>
+    </div>
+    <script src="index.js"></script>
+  </body>
+</html>

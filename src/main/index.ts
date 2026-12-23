@@ -1,0 +1,210 @@
+import { app, BrowserWindow, desktopCapturer, dialog, globalShortcut, ipcMain, Menu, nativeImage, screen, Tray } from 'electron';
+import fs from 'node:fs';
+import path from 'node:path';
+import { buildScreenshotPath } from '../shared/naming';
+import { DEFAULT_SETTINGS, parseSettings, type Settings } from '../shared/settings';
+import type { Rect } from '../shared/geometry';
+
+const isDev = !app.isPackaged;
+const renderer = (name: string): string => path.join(__dirname, '..', 'renderer', name, 'index.html');
+
+let tray: Tray | null = null;
+let overlayWin: BrowserWindow | null = null;
+let editorWin: BrowserWindow | null = null;
+let settingsWin: BrowserWindow | null = null;
+let settings: Settings = { ...DEFAULT_SETTINGS };
+let currentEditorFile = '';
+
+function settingsPath(): string {
+  return path.join(app.getPath('userData'), 'settings.json');
+}
+
+function loadSettings(): void {
+  try {
+    settings = parseSettings(JSON.parse(fs.readFileSync(settingsPath(), 'utf8')));
+  } catch {
+    settings = { ...DEFAULT_SETTINGS };
+  }
+}
+
+function saveSettings(next: Settings): void {
+  settings = parseSettings(next);
+  fs.mkdirSync(path.dirname(settingsPath()), { recursive: true });
+  fs.writeFileSync(settingsPath(), JSON.stringify(settings, null, 2), 'utf8');
+}
+
+function registerHotkey(): void {
+  globalShortcut.unregisterAll();
+  const ok = globalShortcut.register(settings.hotkey, () => void showOverlay());
+  if (!ok) console.warn(`hotkey ${settings.hotkey} failed to register (already taken?)`);
+}
+
+function trayIcon(): Electron.NativeImage {
+  const png = fs.existsSync(path.join(__dirname, '..', '..', 'build', 'icon.png'))
+    ? nativeImage.createFromPath(path.join(__dirname, '..', '..', 'build', 'icon.png'))
+    : nativeImage.createFromDataURL(
+        'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8Xw8AAwMCAO+ip1sAAAAASUVORK5CYII=',
+      );
+  return png.resize({ width: 16, height: 16 });
+}
+
+function createTray(): void {
+  tray = new Tray(trayIcon());
+  tray.setToolTip('TinyShot');
+  tray.setContextMenu(
+    Menu.buildFromTemplate([
+      { label: 'Settings', click: () => openSettings() },
+      { type: 'separator' },
+      { label: 'Quit', click: () => app.quit() },
+    ]),
+  );
+}
+
+function openSettings(): void {
+  if (settingsWin && !settingsWin.isDestroyed()) {
+    settingsWin.show();
+    settingsWin.focus();
+    return;
+  }
+  settingsWin = new BrowserWindow({
+    width: 480,
+    height: 360,
+    title: 'TinyShot Settings',
+    webPreferences: { preload: path.join(__dirname, '..', 'preload', 'index.js'), contextIsolation: true, nodeIntegration: false },
+  });
+  settingsWin.on('closed', () => (settingsWin = null));
+  void settingsWin.loadFile(renderer('settings'));
+}
+
+function showOverlay(): void {
+  if (overlayWin && !overlayWin.isDestroyed()) return;
+  const point = screen.getCursorScreenPoint();
+  const display = screen.getDisplayNearestPoint(point);
+  overlayWin = new BrowserWindow({
+    ...display.bounds,
+    frame: false,
+    transparent: true,
+    alwaysOnTop: true,
+    skipTaskbar: true,
+    resizable: false,
+    movable: false,
+    focusable: true,
+    webPreferences: { preload: path.join(__dirname, '..', 'preload', 'index.js'), contextIsolation: true, nodeIntegration: false },
+  });
+  overlayWin.setAlwaysOnTop(true, 'screen-saver');
+  overlayWin.on('closed', () => (overlayWin = null));
+  void overlayWin.loadFile(renderer('overlay')).then(() => {
+    overlayWin?.webContents.send('overlay:init', { scaleFactor: display.scaleFactor, displayId: display.id });
+  });
+  overlayWin.show();
+  overlayWin.focus();
+}
+
+async function captureAndSave(rect: Rect, displayId: number, scaleFactor: number): Promise<string> {
+  const display = screen.getAllDisplays().find((d) => d.id === displayId) ?? screen.getPrimaryDisplay();
+  const sources = await desktopCapturer.getSources({
+    types: ['screen'],
+    thumbnailSize: { width: Math.round(display.bounds.width * scaleFactor), height: Math.round(display.bounds.height * scaleFactor) },
+  });
+  const source = sources.find((s) => s.display_id === String(display.id)) ?? sources[0];
+  if (!source) throw new Error('no screen source');
+  const image = source.thumbnail.crop({
+    x: Math.round(rect.x * scaleFactor),
+    y: Math.round(rect.y * scaleFactor),
+    width: Math.round(rect.width * scaleFactor),
+    height: Math.round(rect.height * scaleFactor),
+  });
+  const file = buildScreenshotPath(settings.targetFolder, new Date());
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, image.toPNG());
+  return file;
+}
+
+function openEditor(file: string): void {
+  currentEditorFile = file;
+  if (editorWin && !editorWin.isDestroyed()) {
+    editorWin.show();
+    editorWin.focus();
+    editorWin.webContents.send('editor:init', { file });
+    return;
+  }
+  editorWin = new BrowserWindow({
+    width: 1100,
+    height: 800,
+    title: 'TinyShot Editor',
+    webPreferences: { preload: path.join(__dirname, '..', 'preload', 'index.js'), contextIsolation: true, nodeIntegration: false },
+  });
+  editorWin.on('closed', () => (editorWin = null));
+  void editorWin.loadFile(renderer('editor')).then(() => editorWin?.webContents.send('editor:init', { file }));
+}
+
+function listRecent(limit: number): string[] {
+  const root = path.join(settings.targetFolder, 'screenshots');
+  const files: { file: string; mtime: number }[] = [];
+  const walk = (dir: string): void => {
+    let entries: fs.Dirent[];
+    try {
+      entries = fs.readdirSync(dir, { withFileTypes: true });
+    } catch {
+      return;
+    }
+    for (const e of entries) {
+      const full = path.join(dir, e.name);
+      if (e.isDirectory()) walk(full);
+      else if (e.isFile() && e.name.toLowerCase().endsWith('.png')) {
+        try {
+          files.push({ file: full, mtime: fs.statSync(full).mtimeMs });
+        } catch {
+          /* ignore */
+        }
+      }
+    }
+  };
+  walk(root);
+  return files.sort((a, b) => b.mtime - a.mtime).slice(0, limit).map((f) => f.file);
+}
+
+function registerIpc(): void {
+  ipcMain.handle('settings:get', () => settings);
+  ipcMain.handle('settings:save', (_e, next: Settings) => {
+    saveSettings(next);
+    registerHotkey();
+    return settings;
+  });
+  ipcMain.handle('settings:pickFolder', async () => {
+    const res = await dialog.showOpenDialog({ properties: ['openDirectory', 'createDirectory'] });
+    return res.canceled ? null : res.filePaths[0];
+  });
+  ipcMain.handle('overlay:capture', async (_e, args: { rect: Rect; displayId: number; scaleFactor: number }) => {
+    const file = await captureAndSave(args.rect, args.displayId, args.scaleFactor);
+    overlayWin?.close();
+    openEditor(file);
+    return file;
+  });
+  ipcMain.handle('overlay:close', () => overlayWin?.close());
+  ipcMain.handle('editor:listRecent', (_e, limit: number) => listRecent(typeof limit === 'number' ? limit : 100));
+  ipcMain.handle('editor:readImage', (_e, file: string) => `data:image/png;base64,${fs.readFileSync(file).toString('base64')}`);
+  ipcMain.handle('editor:save', (_e, args: { file: string; dataUrl: string }) => {
+    const base64 = args.dataUrl.replace(/^data:image\/png;base64,/, '');
+    fs.mkdirSync(path.dirname(args.file), { recursive: true });
+    fs.writeFileSync(args.file, Buffer.from(base64, 'base64'));
+  });
+  ipcMain.handle('editor:currentFile', () => currentEditorFile);
+}
+
+app.whenReady().then(() => {
+  if (!app.requestSingleInstanceLock()) {
+    app.quit();
+    return;
+  }
+  loadSettings();
+  registerIpc();
+  createTray();
+  registerHotkey();
+  if (isDev) console.log('TinyShot dev mode — hotkey:', settings.hotkey);
+});
+
+app.on('will-quit', () => globalShortcut.unregisterAll());
+app.on('window-all-closed', () => {
+  /* Stay in the tray; Quit comes from the tray menu. */
+});
