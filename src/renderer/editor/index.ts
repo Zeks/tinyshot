@@ -1,8 +1,8 @@
-import * as KonvaTypes from 'konva';
+import type Konva from 'konva';
 
 // Konva ships UMD only; loaded via <script src="konva.js"> before this module.
 // The import above is type-only (elided at runtime).
-const Konva: typeof KonvaTypes = (window as unknown as { Konva: typeof KonvaTypes }).Konva;
+const Konva: typeof Konva = (window as unknown as { Konva: typeof Konva }).Konva;
 import { normalizeRect, unionBounds, type Rect } from '../shared/geometry.js';
 import type { Settings } from '../shared/settings.js';
 
