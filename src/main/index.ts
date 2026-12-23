@@ -1,4 +1,4 @@
-import { app, BrowserWindow, ClipboardItem, clipboard, desktopCapturer, dialog, globalShortcut, ipcMain, Menu, nativeImage, screen, Tray } from 'electron';
+import { app, BrowserWindow, ClipboardItem, clipboard, desktopCapturer, dialog, globalShortcut, ipcMain, Menu, nativeImage, screen, shell, Tray } from 'electron';
 import fs from 'node:fs';
 import path from 'node:path';
 import { buildScreenshotPath, canvasPathFor, tempPathFor, tempRoot } from '../shared/naming';
@@ -53,6 +53,22 @@ function createTray(): void {
   tray.setToolTip('TinyShot');
   tray.setContextMenu(
     Menu.buildFromTemplate([
+      {
+        label: 'Open Editor',
+        click: () => {
+          const file = currentEditorFile || listRecent(1)[0];
+          if (file) openEditor(file);
+        },
+      },
+      {
+        label: 'Open Screenshots Folder',
+        click: () => {
+          const dir = path.join(settings.targetFolder, 'screenshots');
+          fs.mkdirSync(dir, { recursive: true });
+          void shell.openPath(dir);
+        },
+      },
+      { type: 'separator' },
       { label: 'Settings', click: () => openSettings() },
       { type: 'separator' },
       { label: 'Quit', click: () => app.quit() },
