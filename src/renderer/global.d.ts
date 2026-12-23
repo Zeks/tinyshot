@@ -25,7 +25,7 @@ export interface TinyshotApi {
   readClipboard(): Promise<{ dataUrl: string | null; payload: string | null }>;
   resolveRef(ref: { stem: string; dateFolder: string }): Promise<string | null>;
   hasCanvas(file: string): Promise<boolean>;
-  onOverlayInit(cb: (args: { origin: { x: number; y: number }; dataUrl: string | null; cursor: { x: number; y: number } | null; scaleFactor: number; withCursor: boolean }) => void): void;
+  onOverlayInit(cb: (args: { origin: { x: number; y: number }; dataUrl: string | null; cursor: { x: number; y: number } | null; cursorPng: string | null; cursorHotspot: { x: number; y: number }; cursorSize: { width: number; height: number }; cursorScaleFactor: number; cursorType: string; scaleFactor: number; withCursor: boolean }) => void): void;
   overlayMouse(type: string, x: number, y: number): void;
   onOverlayMouse(cb: (msg: { type: string; x: number; y: number }) => void): void;
   onEditorInit(cb: (args: { file: string }) => void): void;

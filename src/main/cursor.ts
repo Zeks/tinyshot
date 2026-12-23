@@ -1,0 +1,117 @@
+import { execFile } from 'node:child_process';
+import { screen } from 'electron';
+
+/** The live cursor, frozen at hotkey time: position, shape type, and its real bitmap. */
+export interface FrozenCursor {
+  /** Virtual-screen DIP position (hotspot). */
+  x: number;
+  y: number;
+  /** Shape name: 'arrow' | 'cross' | 'ibeam' | 'hand' | 'wait' | 'no' | 'size-all' | ... | 'custom'. */
+  type: string;
+  /** Actual cursor bitmap (device px of the display it was taken on), or null if the grab failed. */
+  png: Buffer | null;
+  hotspot: { x: number; y: number };
+  width: number;
+  height: number;
+  /** scaleFactor of the display containing the cursor. */
+  scaleFactor: number;
+}
+
+// Win32 via PowerShell: GetCursorInfo -> CopyIcon -> GetIconInfo -> GetDIBits.
+// Electron has no cursor-bitmap API, and a drawn polygon never matches the
+// real glyph. The bitmap carries the shape (arrow/cross/I-beam/...) for free.
+// GetDIBits needs a real DC (hdc=0 returns 0 rows); for 32bpp cursors the
+// alpha is in hbmColor and hbmMask is the AND mask only.
+const SCRIPT = `
+Add-Type -TypeDefinition @'
+using System;
+using System.Runtime.InteropServices;
+public class CursorInfo {
+  [StructLayout(LayoutKind.Sequential)] public struct CURSORINFO { public uint cbSize; public uint flags; public IntPtr hCursor; public POINT ptScreenPos; }
+  [StructLayout(LayoutKind.Sequential)] public struct POINT { public int x; public int y; }
+  [StructLayout(LayoutKind.Sequential)] public struct ICONINFO { public bool fIcon; public int xHotspot; public int yHotspot; public IntPtr hbmMask; public IntPtr hbmColor; }
+  [StructLayout(LayoutKind.Sequential)] public struct BITMAPINFOHEADER { public uint biSize; public int biWidth; public int biHeight; public ushort biPlanes; public ushort biBitCount; public uint biCompression; public uint biSizeImage; public int biXPelsPerMeter; public int biYPelsPerMeter; public uint biClrUsed; public uint biClrImportant; }
+  [StructLayout(LayoutKind.Sequential)] public struct BITMAP { public int bmType; public int bmWidth; public int bmHeight; public int bmWidthBytes; public ushort bmPlanes; public ushort bmBitsPixel; public IntPtr bmBits; }
+  [DllImport("user32.dll")] public static extern bool GetCursorInfo(ref CURSORINFO pci);
+  [DllImport("user32.dll")] public static extern IntPtr CopyIcon(IntPtr hIcon);
+  [DllImport("user32.dll")] public static extern bool GetIconInfo(IntPtr hIcon, ref ICONINFO piconinfo);
+  [DllImport("gdi32.dll", SetLastError = true)] public static extern int GetDIBits(IntPtr hdc, IntPtr hbmp, uint uStartIndex, uint cRows, byte[] lpvBits, ref BITMAPINFOHEADER lpbi, uint dcm);
+  [DllImport("user32.dll")] public static extern IntPtr LoadCursor(IntPtr hInstance, IntPtr lpCursorName);
+  [DllImport("user32.dll")] public static extern bool DestroyIcon(IntPtr hIcon);
+  [DllImport("user32.dll")] public static extern IntPtr GetDC(IntPtr hWnd);
+  [DllImport("user32.dll")] public static extern int ReleaseDC(IntPtr hWnd, IntPtr hDC);
+  [DllImport("gdi32.dll")] public static extern int GetObject(IntPtr h, int c, ref BITMAP pbm);
+}
+'@
+Add-Type -AssemblyName System.Drawing
+$ci = New-Object CursorInfo+CURSORINFO
+$ci.cbSize = [System.Runtime.InteropServices.Marshal]::SizeOf($ci)
+[CursorInfo]::GetCursorInfo([ref]$ci) | Out-Null
+$hCursor = [CursorInfo]::CopyIcon($ci.hCursor)
+$ii = New-Object CursorInfo+ICONINFO
+[CursorInfo]::GetIconInfo($hCursor, [ref]$ii) | Out-Null
+$types = @{ 32512='arrow'; 32513='ibeam'; 32514='wait'; 32515='cross'; 32516='up-arrow'; 32642='size-nwse'; 32643='size-nesw'; 32644='size-we'; 32645='size-ns'; 32646='size-all'; 32648='no'; 32649='hand'; 32650='app-starting'; 32651='help'; 32671='pin'; 32672='person' }
+$type = 'custom'
+foreach ($id in $types.Keys) {
+  if ([CursorInfo]::LoadCursor([IntPtr]::Zero, [IntPtr]$id) -eq $ci.hCursor) { $type = $types[$id]; break }
+}
+function GetBits($hbm, $w, $h, $bits) {
+  $hdr = New-Object CursorInfo+BITMAPINFOHEADER
+  $hdr.biSize = 40; $hdr.biWidth = $w; $hdr.biHeight = $h; $hdr.biPlanes = 1; $hdr.biBitCount = $bits
+  $stride = [Math]::Ceiling($w * $bits / 32.0) * 4
+  $buf = New-Object byte[] ($stride * $h)
+  $dc = [CursorInfo]::GetDC([IntPtr]::Zero)
+  [CursorInfo]::GetDIBits($dc, $hbm, 0, $h, $buf, [ref]$hdr, 0) | Out-Null
+  [CursorInfo]::ReleaseDC([IntPtr]::Zero, $dc) | Out-Null
+  return @{ buf = $buf; stride = $stride }
+}
+$bm = New-Object CursorInfo+BITMAP
+[CursorInfo]::GetObject($ii.hbmColor, [System.Runtime.InteropServices.Marshal]::SizeOf($bm), [ref]$bm) | Out-Null
+$w = $bm.bmWidth; $h = $bm.bmHeight
+$color = GetBits $ii.hbmColor $w $h 32
+$mask = GetBits $ii.hbmMask $w $h 1
+$bitmap = New-Object System.Drawing.Bitmap($w, $h, [System.Drawing.Imaging.PixelFormat]::Format32bppArgb)
+$anyColorAlpha = $false
+foreach ($y in 0..($h - 1)) {
+  $o = ($h - 1 - $y) * $color.stride
+  for ($x = 0; $x -lt $w; $x++) { if ($color.buf[$o + $x * 4 + 3] -gt 0) { $anyColorAlpha = $true; break } }
+  if ($anyColorAlpha) { break }
+}
+foreach ($y in 0..($h - 1)) {
+  $srcRow = $h - 1 - $y
+  for ($x = 0; $x -lt $w; $x++) {
+    $o = $srcRow * $color.stride + $x * 4
+    $mo = $srcRow * $mask.stride + [int]($x / 8)
+    $maskBit = ($mask.buf[$mo] -shr (7 - ($x % 8))) -band 1
+    $a = if ($anyColorAlpha) { $color.buf[$o + 3] } else { 255 }
+    if ($maskBit -eq 1) { $a = 0 }
+    $bitmap.SetPixel($x, $y, [System.Drawing.Color]::FromArgb($a, $color.buf[$o + 2], $color.buf[$o + 1], $color.buf[$o]))
+  }
+}
+$ms = New-Object System.IO.MemoryStream
+$bitmap.Save($ms, [System.Drawing.Imaging.ImageFormat]::Png)
+[CursorInfo]::DestroyIcon($hCursor) | Out-Null
+@{ x = $ci.ptScreenPos.x; y = $ci.ptScreenPos.y; type = $type; hotspotX = $ii.xHotspot; hotspotY = $ii.yHotspot; width = $w; height = $h; png = [Convert]::ToBase64String($ms.ToArray()) } | ConvertTo-Json -Compress
+`;
+
+export async function captureCursor(): Promise<FrozenCursor | null> {
+  try {
+    const out = await new Promise<string>((resolve, reject) => {
+      execFile('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', SCRIPT], { timeout: 10000 }, (err, stdout) => {
+        if (err) reject(err);
+        else resolve(stdout.trim().split('\n').pop() ?? '');
+      });
+    });
+    const j = JSON.parse(out) as { x: number; y: number; type: string; hotspotX: number; hotspotY: number; width: number; height: number; png: string };
+    if (!j.width || !j.height || !j.png) return null;
+    const scaleFactor = screen.getDisplayNearestPoint({ x: j.x, y: j.y }).scaleFactor;
+    return {
+      x: j.x, y: j.y, type: j.type,
+      png: j.png ? Buffer.from(j.png, 'base64') : null,
+      hotspot: { x: j.hotspotX, y: j.hotspotY },
+      width: j.width, height: j.height, scaleFactor,
+    };
+  } catch {
+    return null;
+  }
+}

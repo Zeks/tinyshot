@@ -2,11 +2,11 @@ import { app, BrowserWindow, Tray, globalShortcut } from 'electron';
 import fs from 'node:fs';
 import path from 'node:path';
 import { DEFAULT_SETTINGS, parseSettings, type Settings } from '../shared/settings';
+import type { FrozenCursor } from './cursor';
 
-/** Frozen full-display capture taken at hotkey time; `cursor` is in virtual-screen px. */
+/** Frozen full-display capture taken at hotkey time (clean, no cursor). */
 export interface DisplaySnapshot {
   png: Buffer;
-  cursor: { x: number; y: number };
 }
 
 export interface AppState {
@@ -18,6 +18,8 @@ export interface AppState {
   currentEditorFile: string;
   /** Frozen snapshots between hotkey and accept/cancel; cleared on either. */
   snapshots: Map<number, DisplaySnapshot>;
+  /** Cursor (position, type, bitmap) recorded at hotkey time. */
+  frozenCursor: FrozenCursor | null;
 }
 
 export function createState(): AppState {
@@ -29,6 +31,7 @@ export function createState(): AppState {
     settings: { ...DEFAULT_SETTINGS },
     currentEditorFile: '',
     snapshots: new Map(),
+    frozenCursor: null,
   };
 }
 

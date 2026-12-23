@@ -11,6 +11,10 @@ let cleanDataUrl: string | null = null;
 let cursorDataUrl: string | null = null;
 let withCursor = true;
 let frozenCursor: { x: number; y: number } | null = null;
+let cursorPng: string | null = null;
+let cursorHotspot = { x: 0, y: 0 };
+let cursorSize = { width: 32, height: 32 };
+let cursorScaleFactor = 1;
 let scaleFactor = 1;
 
 /**
@@ -44,7 +48,7 @@ function applySnapshot(): void {
   if (src) snapshot.src = src;
 }
 
-/** Pre-render the cursor variant once: clean image + arrow at the frozen position. */
+/** Pre-render the cursor variant once: clean image + the recorded cursor bitmap at its frozen position. */
 async function buildCursorVariant(): Promise<void> {
   if (!cleanDataUrl || !frozenCursor) return;
   const img = new Image();
@@ -54,7 +58,16 @@ async function buildCursorVariant(): Promise<void> {
   canvas.height = img.naturalHeight;
   const ctx = canvas.getContext('2d')!;
   ctx.drawImage(img, 0, 0);
-  drawCursor(ctx, frozenCursor.x * scaleFactor, frozenCursor.y * scaleFactor, 32 * scaleFactor);
+  const hx = frozenCursor.x * scaleFactor;
+  const hy = frozenCursor.y * scaleFactor;
+  if (cursorPng) {
+    const ci = new Image();
+    await new Promise<void>((resolve, reject) => { ci.onload = () => resolve(); ci.onerror = () => reject(new Error('cursor load')); ci.src = cursorPng!; });
+    const ratio = scaleFactor / cursorScaleFactor;
+    ctx.drawImage(ci, hx - cursorHotspot.x * ratio, hy - cursorHotspot.y * ratio, cursorSize.width * ratio, cursorSize.height * ratio);
+  } else {
+    drawCursor(ctx, hx, hy, 32 * scaleFactor);
+  }
   cursorDataUrl = canvas.toDataURL('image/png');
   applySnapshot();
 }
@@ -181,6 +194,10 @@ window.tinyshot.onOverlayInit((args) => {
   (window as unknown as { __origin: { x: number; y: number } }).__origin = origin;
   cleanDataUrl = args.dataUrl;
   frozenCursor = args.cursor;
+  cursorPng = args.cursorPng;
+  cursorHotspot = args.cursorHotspot;
+  cursorSize = args.cursorSize;
+  cursorScaleFactor = args.cursorScaleFactor || 1;
   scaleFactor = args.scaleFactor || 1;
   withCursor = args.withCursor;
   $('btn-cursor').setAttribute('aria-pressed', String(withCursor));

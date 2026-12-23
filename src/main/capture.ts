@@ -5,6 +5,7 @@ import path from 'node:path';
 import type { Rect } from '../shared/geometry';
 import { buildScreenshotPath } from '../shared/naming';
 import { writeAtomic, type AppState, type DisplaySnapshot } from './state';
+import { captureCursor, type FrozenCursor } from './cursor';
 
 export async function displaySource(display: Electron.Display) {
   const sources = await desktopCapturer.getSources({
@@ -16,55 +17,45 @@ export async function displaySource(display: Electron.Display) {
 
 /** Freeze every display at hotkey time (clean, no cursor); accept crops from these. */
 export async function captureDisplays(state: AppState): Promise<void> {
-  const cursor = screen.getCursorScreenPoint();
+  // Record the cursor first: position, type and bitmap as of the hotkey press.
+  state.frozenCursor = (await captureCursor()) ?? (() => {
+    const p = screen.getCursorScreenPoint();
+    return { x: p.x, y: p.y, type: 'arrow', png: null, hotspot: { x: 0, y: 0 }, width: 32, height: 32, scaleFactor: screen.getDisplayNearestPoint(p).scaleFactor } satisfies FrozenCursor;
+  })();
   state.snapshots.clear();
   for (const display of screen.getAllDisplays()) {
     const source = await displaySource(display);
-    if (source) state.snapshots.set(display.id, { png: source.thumbnail.toPNG(), cursor });
+    if (source) state.snapshots.set(display.id, { png: source.thumbnail.toPNG() });
   }
 }
 
 export function clearSnapshots(state: AppState): void {
   state.snapshots.clear();
+  state.frozenCursor = null;
 }
 
-/** Standard arrow cursor, drawn at device px (x, y) with hotspot at (0, 0). Traced from aero_arrow.cur: 12x19 glyph in a 32px bitmap. */
-export function drawCursor(ctx: CanvasRenderingContext2D, x: number, y: number, size: number): void {
-  const s = size / 32;
-  ctx.beginPath();
-  ctx.moveTo(x, y);
-  ctx.lineTo(x + 12 * s, y + 12 * s);
-  ctx.lineTo(x + 12 * s, y + 13 * s);
-  ctx.lineTo(x + 4 * s, y + 14 * s);
-  ctx.lineTo(x + 5 * s, y + 16 * s);
-  ctx.lineTo(x + 8 * s, y + 19 * s);
-  ctx.lineTo(x + 10 * s, y + 18 * s);
-  ctx.lineTo(x + 7 * s, y + 13 * s);
-  ctx.lineTo(x, y + 13 * s);
-  ctx.closePath();
-  ctx.fillStyle = '#fff';
-  ctx.fill();
-  ctx.strokeStyle = '#000';
-  ctx.lineWidth = Math.max(1, s);
-  ctx.stroke();
-}
-
-/** Composite the frozen cursor onto a cropped PNG at its frozen position. */
-async function withCursor(png: Buffer, cursor: { x: number; y: number }, rect: Rect, scale: number): Promise<Buffer> {
+/** Composite the frozen cursor bitmap onto a cropped PNG at its frozen position. */
+async function withCursor(png: Buffer, frozen: FrozenCursor, rect: Rect, scale: number): Promise<Buffer> {
   const win = new BrowserWindow({ show: false, width: 1, height: 1, webPreferences: { contextIsolation: false, nodeIntegration: false } });
   // encodeURIComponent: the `#` in '#fff'/'#000' would truncate the data URL.
   await win.loadURL('data:text/html,' + encodeURIComponent(`<canvas id="c"></canvas><script>
-    window.paint=async(png,cx,cy,size)=>{
+    window.paint=async(png,cursorPng,dx,dy,dw,dh,hotx,hoty)=>{
       const c=document.getElementById('c'),x=c.getContext('2d');
       const i=new Image(); await new Promise(r=>{i.onload=r;i.src='data:image/png;base64,'+png;});
       c.width=i.naturalWidth; c.height=i.naturalHeight; x.drawImage(i,0,0);
-      const s=size/32; x.beginPath();
-      x.moveTo(cx,cy); x.lineTo(cx+12*s,cy+12*s); x.lineTo(cx+12*s,cy+13*s); x.lineTo(cx+4*s,cy+14*s);
-      x.lineTo(cx+5*s,cy+16*s); x.lineTo(cx+8*s,cy+19*s); x.lineTo(cx+10*s,cy+18*s); x.lineTo(cx+7*s,cy+13*s); x.lineTo(cx,cy+13*s); x.closePath();
-      x.fillStyle='#fff'; x.fill(); x.strokeStyle='#000'; x.lineWidth=Math.max(1,s); x.stroke();
+      if(cursorPng){
+        const ci=new Image(); await new Promise(r=>{ci.onload=r;ci.src='data:image/png;base64,'+cursorPng;});
+        x.drawImage(ci, dx-hotx, dy-hoty, dw, dh);
+      } else {
+        const s=dw/32; x.beginPath();
+        x.moveTo(dx,dy); x.lineTo(dx+12*s,dy+12*s); x.lineTo(dx+12*s,dy+13*s); x.lineTo(dx+4*s,dy+14*s);
+        x.lineTo(dx+5*s,dy+16*s); x.lineTo(dx+8*s,dy+19*s); x.lineTo(dx+10*s,dy+18*s); x.lineTo(dx+7*s,dy+13*s); x.lineTo(dx,dy+13*s); x.closePath();
+        x.fillStyle='#fff'; x.fill(); x.strokeStyle='#000'; x.lineWidth=Math.max(1,s); x.stroke();
+      }
       return c.toDataURL();};</script>`));
+  const ratio = scale / frozen.scaleFactor;
   const dataUrl = await win.webContents.executeJavaScript(
-    `window.paint(${JSON.stringify(png.toString('base64'))}, ${JSON.stringify((cursor.x - rect.x) * scale)}, ${JSON.stringify((cursor.y - rect.y) * scale)}, ${JSON.stringify(32 * scale)})`,
+    `window.paint(${JSON.stringify(png.toString('base64'))}, ${JSON.stringify(frozen.png?.toString('base64') ?? null)}, ${JSON.stringify((frozen.x - rect.x) * scale)}, ${JSON.stringify((frozen.y - rect.y) * scale)}, ${JSON.stringify(frozen.width * ratio)}, ${JSON.stringify(frozen.height * ratio)}, ${JSON.stringify(frozen.hotspot.x * ratio)}, ${JSON.stringify(frozen.hotspot.y * ratio)})`,
   );
   win.destroy();
   return Buffer.from(dataUrl.replace(/^data:image\/png;base64,/, ''), 'base64');
@@ -98,13 +89,12 @@ export async function captureAndSave(state: AppState, rect: Rect, withCursorFlag
   const hits = displays.filter((d) => rect.x < d.bounds.x + d.bounds.width && rect.x + rect.width > d.bounds.x && rect.y < d.bounds.y + d.bounds.height && rect.y + rect.height > d.bounds.y);
   const displayId = (displays.find((d) => rect.x + rect.width / 2 >= d.bounds.x && rect.x + rect.width / 2 < d.bounds.x + d.bounds.width && rect.y + rect.height / 2 >= d.bounds.y && rect.y + rect.height / 2 < d.bounds.y + d.bounds.height) ?? screen.getPrimaryDisplay()).id;
   let png: Buffer;
-  let cursor: { x: number; y: number } | null = null;
+  const frozen = state.frozenCursor;
   if (hits.length <= 1) {
     const display = hits[0] ?? screen.getPrimaryDisplay();
     const snap = snapshotFor(state, display);
     if (snap) {
       png = await cropFromSnapshot(snap, display, rect);
-      cursor = snap.cursor;
     } else {
       const source = await displaySource(display);
       if (!source) throw new Error('no screen source');
@@ -115,7 +105,7 @@ export async function captureAndSave(state: AppState, rect: Rect, withCursorFlag
         height: Math.round(rect.height * display.scaleFactor),
       }).toPNG();
     }
-    if (withCursorFlag && cursor) png = await withCursor(png, cursor, rect, display.scaleFactor);
+    if (withCursorFlag && frozen) png = await withCursor(png, frozen, rect, display.scaleFactor);
   } else {
     const scale = Math.max(...hits.map((d) => d.scaleFactor));
     const patches: { dataUrl: string; dx: number; dy: number; dw: number; dh: number }[] = [];
@@ -140,11 +130,10 @@ export async function captureAndSave(state: AppState, rect: Rect, withCursorFlag
             height: Math.round(ih * d.scaleFactor),
           });
       if (!patch) continue;
-      if (snap) cursor = snap.cursor;
       patches.push({ dataUrl: patch.toDataURL(), dx: Math.round((ix - rect.x) * scale), dy: Math.round((iy - rect.y) * scale), dw: Math.round(iw * scale), dh: Math.round(ih * scale) });
     }
     png = await stitchPatches(patches, Math.round(rect.width * scale), Math.round(rect.height * scale));
-    if (withCursorFlag && cursor) png = await withCursor(png, cursor, rect, scale);
+    if (withCursorFlag && frozen) png = await withCursor(png, frozen, rect, scale);
   }
   // Millisecond + random suffix, re-rolled while the name exists, so two
   // captures in the same second never overwrite each other.

@@ -81,10 +81,17 @@ export async function showOverlay(state: AppState): Promise<void> {
     state.overlayWins.set(display.id, win);
     void win.loadFile(renderer('overlay')).then(() => {
       const snap = state.snapshots.get(display.id);
+      const fc = state.frozenCursor;
       win.webContents.send('overlay:init', {
         origin: { x: display.bounds.x, y: display.bounds.y },
         dataUrl: snap ? `data:image/png;base64,${snap.png.toString('base64')}` : null,
-        cursor: snap ? { x: snap.cursor.x - display.bounds.x, y: snap.cursor.y - display.bounds.y } : null,
+        // Cursor as recorded at hotkey time, display-local DIP.
+        cursor: fc ? { x: fc.x - display.bounds.x, y: fc.y - display.bounds.y } : null,
+        cursorPng: fc?.png ? `data:image/png;base64,${fc.png.toString('base64')}` : null,
+        cursorHotspot: fc ? fc.hotspot : { x: 0, y: 0 },
+        cursorSize: fc ? { width: fc.width, height: fc.height } : { width: 32, height: 32 },
+        cursorScaleFactor: fc?.scaleFactor ?? display.scaleFactor,
+        cursorType: fc?.type ?? 'arrow',
         scaleFactor: display.scaleFactor,
         withCursor: state.settings.captureWithCursor,
       });
