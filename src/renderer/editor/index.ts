@@ -145,10 +145,12 @@ function serialize(): Serialized[] {
     });
 }
 
-function restore(items: Serialized[]): void {
+async function restore(items: Serialized[]): Promise<void> {
   layer.children.filter((n: Konva.Node) => n !== tr).forEach((n: Konva.Node) => n.destroy());
   tr.nodes([]);
-  for (const s of items) void rebuild(s);
+  // Sequential: async rebuilds (base/paste/blur) must land in z-order,
+  // or the base image loads last and covers everything drawn beneath it.
+  for (const s of items) await rebuild(s);
   layer.batchDraw();
 }
 
