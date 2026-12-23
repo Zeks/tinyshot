@@ -277,11 +277,11 @@ function stageCoords(e: MouseEvent): { x: number; y: number } {
   return { x: e.clientX - rc.left, y: e.clientY - rc.top };
 }
 
-/** Grow the canvas so p is inside it (shifting items right/down when p is left/above). */
-function ensureStageContains(p: { x: number; y: number }): { x: number; y: number } {
+/** Grow the canvas so p is inside it. Shifting (when p is left/above) happens once per drag. */
+function ensureStageContains(p: { x: number; y: number }, shift: boolean): { x: number; y: number } {
   const PAD = 20;
   let q = p;
-  if (q.x < PAD || q.y < PAD) {
+  if (shift && (q.x < PAD || q.y < PAD)) {
     const dx = q.x < PAD ? PAD - q.x : 0;
     const dy = q.y < PAD ? PAD - q.y : 0;
     for (const n of layer.children) if (n !== tr) n.position({ x: n.x() + dx, y: n.y() + dy });
@@ -294,7 +294,7 @@ function ensureStageContains(p: { x: number; y: number }): { x: number; y: numbe
 }
 
 function startDraw(p: { x: number; y: number }): void {
-  const q = ensureStageContains(p);
+  const q = ensureStageContains(p, true);
   dragStart = q;
   // Arrows preview as a live arrow; other tools as a translucent rect.
   preview = tool === 'arrow'
@@ -305,7 +305,7 @@ function startDraw(p: { x: number; y: number }): void {
 
 function updateDraw(p: { x: number; y: number }): void {
   if (!dragStart || !preview) return;
-  const q = ensureStageContains(p);
+  const q = ensureStageContains(p, false);
   if (preview instanceof KonvaGlobal.Arrow) {
     preview.points([dragStart.x, dragStart.y, q.x, q.y]);
   } else {
@@ -320,7 +320,7 @@ function updateDraw(p: { x: number; y: number }): void {
 function finishDraw(end: { x: number; y: number }): void {
   if (!dragStart || !preview) return;
   const start = dragStart;
-  const q = ensureStageContains(end);
+  const q = ensureStageContains(end, false);
   const r = normalizeRect(start.x, start.y, q.x, q.y);
   preview.destroy();
   preview = null;
