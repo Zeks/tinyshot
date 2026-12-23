@@ -204,7 +204,11 @@ function wire(node: Konva.Node): void {
   node.on('dragstart', () => {
     if (dragGroup) return; // first dragstart wins; the other node is a follower
     const sel = tr.nodes();
-    dragGroup = sel.length > 1 && sel.includes(node) ? { leader: node, starts: new Map(sel.map((n) => [n, { x: n.x(), y: n.y() }])) } : null;
+    if (sel.length > 1 && sel.includes(node)) {
+      dragGroup = { leader: node, starts: new Map(sel.map((n) => [n, { x: n.x(), y: n.y() }])) };
+      // Freeze followers natively; dragmove positions them from the leader's delta.
+      for (const n of sel) if (n !== node) n.dragBoundFunc(() => dragGroup!.starts.get(n)!);
+    }
   });
   node.on('dragmove', () => {
     if (!dragGroup || dragGroup.leader !== node) return;
@@ -216,7 +220,7 @@ function wire(node: Konva.Node): void {
     layer.batchDraw();
   });
   node.on('dragend', () => {
-    if (dragGroup) for (const n of dragGroup.starts.keys()) n.draggable(true);
+    if (dragGroup) for (const n of dragGroup.starts.keys()) { n.draggable(true); n.dragBoundFunc(undefined); }
     dragGroup = null;
   });
   node.on('dragend transformend', () => {
