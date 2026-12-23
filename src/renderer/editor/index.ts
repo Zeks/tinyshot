@@ -271,34 +271,57 @@ function startTextEdit(r: Rect): void {
   ta.focus();
 }
 
-stage.on('mousedown', () => {
-  if (tool === 'select') return;
-  const p = pointerPos();
-  dragStart = p;
+/** Client coords -> stage coords (works outside the stage, via its bounding rect). */
+function stageCoords(e: MouseEvent): { x: number; y: number } {
+  const rc = (holder.firstElementChild as HTMLElement).getBoundingClientRect();
+  return { x: e.clientX - rc.left, y: e.clientY - rc.top };
+}
+
+/** Grow the canvas so p is inside it (shifting items right/down when p is left/above). */
+function ensureStageContains(p: { x: number; y: number }): { x: number; y: number } {
+  const PAD = 20;
+  let q = p;
+  if (q.x < PAD || q.y < PAD) {
+    const dx = q.x < PAD ? PAD - q.x : 0;
+    const dy = q.y < PAD ? PAD - q.y : 0;
+    for (const n of layer.children) if (n !== tr) n.position({ x: n.x() + dx, y: n.y() + dy });
+    q = { x: q.x + dx, y: q.y + dy };
+    layer.batchDraw();
+  }
+  stage.width(Math.max(stage.width(), q.x + PAD));
+  stage.height(Math.max(stage.height(), q.y + PAD));
+  return q;
+}
+
+function startDraw(p: { x: number; y: number }): void {
+  const q = ensureStageContains(p);
+  dragStart = q;
   // Arrows preview as a live arrow; other tools as a translucent rect.
   preview = tool === 'arrow'
-    ? new KonvaGlobal.Arrow({ points: [p.x, p.y, p.x, p.y], stroke: color(), strokeWidth: strokeWidth(), pointerLength: 12, pointerWidth: 12 })
-    : new KonvaGlobal.Rect({ x: p.x, y: p.y, width: 0, height: 0, fill: 'rgba(26,127,55,0.25)', stroke: '#1a7f37' });
+    ? new KonvaGlobal.Arrow({ points: [q.x, q.y, q.x, q.y], stroke: color(), strokeWidth: strokeWidth(), pointerLength: 12, pointerWidth: 12 })
+    : new KonvaGlobal.Rect({ x: q.x, y: q.y, width: 0, height: 0, fill: 'rgba(26,127,55,0.25)', stroke: '#1a7f37' });
   layer.add(preview as Konva.Shape);
-});
-stage.on('mousemove', () => {
+}
+
+function updateDraw(p: { x: number; y: number }): void {
   if (!dragStart || !preview) return;
-  const p = pointerPos();
+  const q = ensureStageContains(p);
   if (preview instanceof KonvaGlobal.Arrow) {
-    preview.points([dragStart.x, dragStart.y, p.x, p.y]);
+    preview.points([dragStart.x, dragStart.y, q.x, q.y]);
   } else {
-    const r = normalizeRect(dragStart.x, dragStart.y, p.x, p.y);
+    const r = normalizeRect(dragStart.x, dragStart.y, q.x, q.y);
     preview.position({ x: r.x, y: r.y });
     preview.width(r.width);
     preview.height(r.height);
   }
   layer.batchDraw();
-});
-stage.on('mouseup', () => {
+}
+
+function finishDraw(end: { x: number; y: number }): void {
   if (!dragStart || !preview) return;
-  const end = pointerPos();
   const start = dragStart;
-  const r = normalizeRect(start.x, start.y, end.x, end.y);
+  const q = ensureStageContains(end);
+  const r = normalizeRect(start.x, start.y, q.x, q.y);
   preview.destroy();
   preview = null;
   dragStart = null;
@@ -306,7 +329,7 @@ stage.on('mouseup', () => {
   if (tool === 'text') { startTextEdit(r); return; }
   const kind = tool as Exclude<Tool, 'select' | 'text'>;
   const node = kind === 'arrow'
-    ? new KonvaGlobal.Arrow({ points: [start.x, start.y, end.x, end.y], stroke: color(), strokeWidth: strokeWidth(), pointerLength: 12, pointerWidth: 12, draggable: true })
+    ? new KonvaGlobal.Arrow({ points: [start.x, start.y, q.x, q.y], stroke: color(), strokeWidth: strokeWidth(), pointerLength: 12, pointerWidth: 12, draggable: true })
     : makeNode(kind, r);
   tag(node, kind);
   wire(node);
@@ -317,7 +340,20 @@ stage.on('mouseup', () => {
   suppressClick = true; // the click following this mouseup must not re-select the item underneath
   setTool('select');
   fitCanvas();
+}
+
+stage.on('mousedown', () => {
+  if (tool === 'select') return;
+  startDraw(pointerPos());
 });
+// Drags starting in the grey margin outside the stage must also draw.
+const wrap = document.getElementById('canvasWrap') as HTMLElement;
+wrap.addEventListener('mousedown', (e) => {
+  if (tool === 'select' || (holder.firstElementChild as HTMLElement).contains(e.target as Node)) return;
+  startDraw(stageCoords(e));
+});
+window.addEventListener('mousemove', (e) => { if (dragStart && preview) updateDraw(stageCoords(e)); });
+window.addEventListener('mouseup', (e) => { if (dragStart && preview) finishDraw(stageCoords(e)); });
 
 // Ctrl-drag on empty canvas: rubber-band multi-select, then drag the group together.
 let selStart: { x: number; y: number } | null = null;
