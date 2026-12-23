@@ -46,11 +46,11 @@ function pushUndo(): void {
 }
 async function undo(): Promise<void> {
   const prev = undoStack.undo(serialize());
-  if (prev) { await restore(prev); refreshUndoButtons(); }
+  if (prev) { await restore(prev); refreshUndoButtons(); scheduleAutoSave(); }
 }
 async function redo(): Promise<void> {
   const next = undoStack.redo(serialize());
-  if (next) { await restore(next); refreshUndoButtons(); }
+  if (next) { await restore(next); refreshUndoButtons(); scheduleAutoSave(); }
 }
 function refreshUndoButtons(): void {
   const u = document.getElementById('undoBtn') as HTMLButtonElement | null;
@@ -228,6 +228,7 @@ function wire(node: Konva.Node): void {
       if (patch) void loadImage(patch).then((img) => { node.image(img); layer.batchDraw(); });
     }
     fitCanvas();
+    scheduleAutoSave();
   });
 }
 
@@ -284,6 +285,7 @@ function startTextEdit(r: Rect): void {
     tr.nodes([node]);
     setTool('select');
     fitCanvas();
+    scheduleAutoSave();
   };
   ta.addEventListener('keydown', (e) => {
     if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); finish(true); }
@@ -363,6 +365,7 @@ function finishDraw(end: { x: number; y: number }): void {
   suppressClick = true; // the click following this mouseup must not re-select the item underneath
   setTool('select');
   fitCanvas();
+  scheduleAutoSave();
 }
 
 stage.on('mousedown', () => {
@@ -379,6 +382,24 @@ window.addEventListener('mousemove', (e) => { if (dragStart && preview) updateDr
 window.addEventListener('mouseup', (e) => { if (dragStart && preview) finishDraw(stageCoords(e)); });
 // Ctrl-wheel zooms the stage around the cursor (clamped 25%-400%).
 const zoomLabel = $('zoomLabel') as HTMLSpanElement | null;
+function applyZoom(scale: number, x: number, y: number): void {
+  stage.scale({ x: scale, y: scale });
+  stage.position({ x, y });
+  if (zoomLabel) zoomLabel.textContent = `${Math.round(scale * 100)}%`;
+  layer.batchDraw();
+}
+/** Fit the whole canvas into the visible viewport (never above 100%). */
+function fitZoom(): void {
+  const availW = Math.max(50, wrap.clientWidth - 32);
+  const availH = Math.max(50, wrap.clientHeight - 32);
+  const scale = Math.min(1, Math.max(0.25, availW / stage.width(), availH / stage.height()));
+  applyZoom(scale, (stage.width() - stage.width() * scale) / 2, (stage.height() - stage.height() * scale) / 2);
+  wrap.scrollTo(0, 0);
+}
+function actualSize(): void {
+  applyZoom(1, 0, 0);
+  wrap.scrollTo(0, 0);
+}
 wrap.addEventListener('wheel', (e) => {
   if (!e.ctrlKey) return;
   e.preventDefault();
@@ -387,10 +408,7 @@ wrap.addEventListener('wheel', (e) => {
   const newScale = Math.min(4, Math.max(0.25, oldScale * (e.deltaY < 0 ? 1.1 : 1 / 1.1)));
   if (newScale === oldScale) return;
   const anchor = { x: (p.x - stage.x()) / oldScale, y: (p.y - stage.y()) / oldScale };
-  stage.scale({ x: newScale, y: newScale });
-  stage.position({ x: p.x - anchor.x * newScale, y: p.y - anchor.y * newScale });
-  if (zoomLabel) zoomLabel.textContent = `${Math.round(newScale * 100)}%`;
-  layer.batchDraw();
+  applyZoom(newScale, p.x - anchor.x * newScale, p.y - anchor.y * newScale);
 }, { passive: false });
 
 // Ctrl-drag on empty canvas: rubber-band multi-select, then drag the group together.
@@ -491,6 +509,8 @@ widthInput.addEventListener('input', () => { widthValue.textContent = `${widthIn
 $('saveBtn').addEventListener('click', () => void saveCurrent());
 $('undoBtn').addEventListener('click', () => void undo());
 $('redoBtn').addEventListener('click', () => void redo());
+$('fitBtn').addEventListener('click', fitZoom);
+$('zoom100Btn').addEventListener('click', actualSize);
 refreshUndoButtons();
 
 function exportDataUrl(): string {
@@ -523,6 +543,13 @@ async function saveCurrent(): Promise<void> {
   const dataUrl = exportDataUrl();
   stateByFile.set(currentFile, serialize());
   await window.tinyshot.saveEditor({ file: currentFile, dataUrl });
+}
+
+/** Auto-save, debounced so drags/resizes write once they settle. */
+let autoSaveTimer: ReturnType<typeof setTimeout> | null = null;
+function scheduleAutoSave(): void {
+  if (autoSaveTimer) clearTimeout(autoSaveTimer);
+  autoSaveTimer = setTimeout(() => void saveCurrent(), 500);
 }
 
 async function loadBaseImage(dataUrl: string): Promise<void> {
@@ -640,6 +667,13 @@ window.addEventListener('keydown', (e) => {
     sel.forEach((n: Konva.Node) => n.destroy());
     tr.nodes([]);
     fitCanvas();
+    scheduleAutoSave();
+  } else if ((e.ctrlKey || e.metaKey) && e.key === '0') {
+    e.preventDefault();
+    fitZoom();
+  } else if ((e.ctrlKey || e.metaKey) && e.key === '1') {
+    e.preventDefault();
+    actualSize();
   } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z' && !e.shiftKey) {
     e.preventDefault();
     void undo();
@@ -660,6 +694,7 @@ window.addEventListener('keydown', (e) => {
       tr.moveToTop();
       tr.nodes([node]);
       fitCanvas();
+      scheduleAutoSave();
     });
   } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
     e.preventDefault();
