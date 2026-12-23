@@ -5,6 +5,7 @@ import type Konva from 'konva';
 const KonvaGlobal = (window as unknown as { Konva: typeof Konva }).Konva;
 import { normalizeRect, textFontSize, unionBounds, type Rect } from '../shared/geometry.js';
 import type { Settings } from '../shared/settings.js';
+import { UndoStack } from '../shared/undoStack.js';
 
 type Tool = 'select' | 'rect' | 'ellipse' | 'arrow' | 'blur' | 'text' | 'erase';
 type Kind = 'base' | 'paste' | 'rect' | 'ellipse' | 'arrow' | 'text' | 'blur' | 'erase';
@@ -37,6 +38,26 @@ const stateByFile = new Map<string, Serialized[]>();
 let clipboardDataUrl: string | null = null;
 let dragStart: { x: number; y: number } | null = null;
 let preview: Konva.Node | null = null;
+
+const undoStack = new UndoStack<Serialized[]>(100);
+function pushUndo(): void {
+  undoStack.push(serialize());
+  refreshUndoButtons();
+}
+async function undo(): Promise<void> {
+  const prev = undoStack.undo(serialize());
+  if (prev) { await restore(prev); refreshUndoButtons(); }
+}
+async function redo(): Promise<void> {
+  const next = undoStack.redo(serialize());
+  if (next) { await restore(next); refreshUndoButtons(); }
+}
+function refreshUndoButtons(): void {
+  const u = document.getElementById('undoBtn') as HTMLButtonElement | null;
+  const r = document.getElementById('redoBtn') as HTMLButtonElement | null;
+  if (u) u.disabled = !undoStack.canUndo;
+  if (r) r.disabled = !undoStack.canRedo;
+}
 
 const kindOf = (n: Konva.Node): Kind => (n as Konva.Node & { tinyshotKind?: Kind }).tinyshotKind ?? 'rect';
 const tag = (n: Konva.Node, k: Kind): void => {
@@ -199,6 +220,7 @@ function wire(node: Konva.Node): void {
     }
     layer.batchDraw();
   });
+  node.on('dragstart transformstart', pushUndo);
   node.on('dragend transformend', () => {
     if (kindOf(node) === 'blur' && node instanceof KonvaGlobal.Image) {
       const r = node.getClientRect({ relativeTo: stage });
@@ -294,6 +316,7 @@ function ensureStageContains(p: { x: number; y: number }, shift: boolean): { x: 
 }
 
 function startDraw(p: { x: number; y: number }): void {
+  pushUndo(); // snapshot before the draw mutates anything (text commits on blur)
   const q = ensureStageContains(p, true);
   dragStart = q;
   // Arrows preview as a live arrow; other tools as a translucent rect.
@@ -466,6 +489,9 @@ const widthInput = $('width') as HTMLInputElement;
 const widthValue = $('widthValue') as HTMLOutputElement;
 widthInput.addEventListener('input', () => { widthValue.textContent = `${widthInput.value}px`; });
 $('saveBtn').addEventListener('click', () => void saveCurrent());
+$('undoBtn').addEventListener('click', () => void undo());
+$('redoBtn').addEventListener('click', () => void redo());
+refreshUndoButtons();
 
 function exportDataUrl(): string {
   // Export at native scale: undo any Ctrl-wheel zoom, then restore it.
@@ -516,6 +542,8 @@ function markActive(file: string): void {
 }
 
 async function openFile(file: string): Promise<void> {
+  undoStack.clear();
+  refreshUndoButtons();
   if (currentFile) stateByFile.set(currentFile, serialize());
   currentFile = file;
   $('fileName').textContent = file.split(/[\\/]/).pop() ?? file;
@@ -536,6 +564,8 @@ async function revertToOriginal(file: string): Promise<void> {
   await window.tinyshot.deleteCanvas(file);
   stateByFile.delete(file);
   await loadBaseImage(await window.tinyshot.readOriginal(file));
+  undoStack.clear();
+  refreshUndoButtons();
   await refreshFlow();
 }
 
@@ -547,6 +577,8 @@ async function restoreStashed(file: string): Promise<void> {
   const items = JSON.parse(json) as Serialized[];
   stateByFile.set(file, items);
   await restore(items);
+  undoStack.clear();
+  refreshUndoButtons();
   await window.tinyshot.clearStash(file);
   await refreshFlow();
 }
@@ -603,14 +635,22 @@ flowSize.addEventListener('input', () => {
 window.addEventListener('keydown', (e) => {
   if ((e.target as HTMLElement).tagName === 'INPUT' || (e.target as HTMLElement).tagName === 'TEXTAREA') return;
   if (e.key === 'Delete' || e.key === 'Backspace') {
+    if (tr.nodes().length) pushUndo();
     const sel = tr.nodes();
     sel.forEach((n: Konva.Node) => n.destroy());
     tr.nodes([]);
     fitCanvas();
+  } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z' && !e.shiftKey) {
+    e.preventDefault();
+    void undo();
+  } else if ((e.ctrlKey || e.metaKey) && ((e.key.toLowerCase() === 'z' && e.shiftKey) || e.key.toLowerCase() === 'y')) {
+    e.preventDefault();
+    void redo();
   } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'c') {
     clipboardDataUrl = exportDataUrl();
     void window.tinyshot.copyImage(clipboardDataUrl);
   } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'v' && clipboardDataUrl) {
+    pushUndo();
     const p = pointerPos();
     void loadImage(clipboardDataUrl).then((img) => {
       const node = new KonvaGlobal.Image({ image: img, x: p.x, y: p.y, width: img.naturalWidth, height: img.naturalHeight, draggable: true });
