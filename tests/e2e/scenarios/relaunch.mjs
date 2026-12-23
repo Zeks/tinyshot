@@ -8,7 +8,9 @@ export default async function () {
   const stem = await ed.evalJs("document.getElementById('fileName').textContent");
   const file = await ed.evalJs(`[...document.querySelectorAll('#flow img')].find((i) => i.title.endsWith('${stem}')).title`);
   const scene = JSON.parse(await ed.evalJs(`window.tinyshot.readScene(${JSON.stringify(file)})`));
-  assert.deepEqual(scene.map((i) => i.kind), ['base', 'rect'], 'scene JSON must be persisted beside the canvas');
+  assert.equal(scene.v, 1, 'scene must carry a version');
+  assert.ok(scene.savedAt, 'scene must carry a savedAt timestamp');
+  assert.deepEqual(scene.items.map((i) => i.kind), ['base', 'rect'], 'scene JSON must be persisted beside the canvas');
   ed.ws.close();
 
   // Relaunch: a fresh capture opens a new editor; reopen the old file via the flow.

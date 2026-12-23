@@ -12,6 +12,17 @@ describe('screenshot naming', () => {
       path.join('C:\\shots', 'screenshots', '20261223', '20261223_150405.png'),
     );
   });
+  it('appends a unique suffix so same-second captures never collide', () => {
+    const d = new Date(2026, 11, 23, 15, 4, 5, 123);
+    expect(screenshotFileName(d, '123-a1b2c3')).toBe('20261223_150405_123-a1b2c3.png');
+    expect(buildScreenshotPath('C:\\shots', d, '123-a1b2c3')).toBe(
+      path.join('C:\\shots', 'screenshots', '20261223', '20261223_150405_123-a1b2c3.png'),
+    );
+    // Canvas/scene paths derive from the suffixed stem, so they stay distinct too.
+    expect(canvasPathFor(path.join('C:\\shots', 'screenshots', '20261223', '20261223_150405_123-a1b2c3.png'))).toBe(
+      path.join('C:\\shots', 'canvases', '20261223', '20261223_150405_123-a1b2c3_canvas.png'),
+    );
+  });
   it('maps a screenshot to canvases/YYYYMMDD/<stem>_canvas.png', () => {
     expect(canvasPathFor(path.join('C:\\shots', 'screenshots', '20261223', '20261223_150405.png'))).toBe(
       path.join('C:\\shots', 'canvases', '20261223', '20261223_150405_canvas.png'),

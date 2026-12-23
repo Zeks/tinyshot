@@ -6,7 +6,7 @@ export interface TinyshotApi {
   getSettings(): Promise<Settings>;
   saveSettings(s: Settings): Promise<Settings>;
   pickFolder(): Promise<string | null>;
-  capture(args: { rect: Rect; origin: { x: number; y: number } }): Promise<string>;
+  capture(args: { rect: Rect; origin: { x: number; y: number } }): Promise<string | null>;
   closeOverlay(): Promise<void>;
   listRecent(limit: number): Promise<string[]>;
   readImage(file: string): Promise<string>;
@@ -27,6 +27,9 @@ export interface TinyshotApi {
   overlayMouse(type: string, x: number, y: number): void;
   onOverlayMouse(cb: (msg: { type: string; x: number; y: number }) => void): void;
   onEditorInit(cb: (args: { file: string }) => void): void;
+  onFlush(cb: () => void): void;
+  flushDone(): void;
+  closeEditor(): void;
 }
 
 const api: TinyshotApi = {
@@ -54,6 +57,9 @@ const api: TinyshotApi = {
   overlayMouse: (type, x, y) => ipcRenderer.send('overlay:mouse', { type, x, y }),
   onOverlayMouse: (cb) => ipcRenderer.on('overlay:mouse', (_e, msg) => cb(msg)),
   onEditorInit: (cb) => ipcRenderer.on('editor:init', (_e, args) => cb(args)),
+  onFlush: (cb) => ipcRenderer.on('editor:flush', () => cb()),
+  flushDone: () => ipcRenderer.send('editor:flushed'),
+  closeEditor: () => ipcRenderer.send('editor:close'),
 };
 
 contextBridge.exposeInMainWorld('tinyshot', api);

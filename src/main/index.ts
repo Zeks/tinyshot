@@ -1,5 +1,6 @@
 import { app, BrowserWindow, ClipboardItem, clipboard, desktopCapturer, dialog, globalShortcut, ipcMain, Menu, nativeImage, screen, shell, Tray } from 'electron';
 import fs from 'node:fs';
+import { randomBytes } from 'node:crypto';
 import path from 'node:path';
 import { buildScreenshotPath, canvasPathFor, scenePathFor, scrapPathFor, tempPathFor, tempRoot } from '../shared/naming';
 import { DEFAULT_SETTINGS, parseSettings, type Settings } from '../shared/settings';
@@ -14,6 +15,14 @@ let editorWin: BrowserWindow | null = null;
 let settingsWin: BrowserWindow | null = null;
 let settings: Settings = { ...DEFAULT_SETTINGS };
 let currentEditorFile = '';
+
+/** Write via a sibling tmp file + rename, so a kill mid-write never truncates the target. */
+function writeAtomic(target: string, data: Buffer | string): void {
+  fs.mkdirSync(path.dirname(target), { recursive: true });
+  const tmp = `${target}.${process.pid}.${Date.now()}.tmp`;
+  fs.writeFileSync(tmp, data);
+  fs.renameSync(tmp, target);
+}
 
 function settingsPath(): string {
   return path.join(app.getPath('userData'), 'settings.json');
@@ -172,9 +181,14 @@ async function captureAndSave(rect: Rect): Promise<{ file: string; displayId: nu
     }
     png = await stitchPatches(patches, Math.round(rect.width * scale), Math.round(rect.height * scale));
   }
-  const file = buildScreenshotPath(settings.targetFolder, new Date());
-  fs.mkdirSync(path.dirname(file), { recursive: true });
-  fs.writeFileSync(file, png);
+  // Millisecond + random suffix, re-rolled while the name exists, so two
+  // captures in the same second never overwrite each other.
+  let file = '';
+  do {
+    const now = new Date();
+    file = buildScreenshotPath(settings.targetFolder, now, `${String(now.getMilliseconds()).padStart(3, '0')}-${randomBytes(3).toString('hex')}`);
+  } while (fs.existsSync(file));
+  writeAtomic(file, png);
   return { file, displayId };
 }
 
@@ -202,6 +216,19 @@ function openEditor(file: string, displayId?: number): void {
     webPreferences: { preload: path.join(__dirname, '..', 'preload', 'index.js'), contextIsolation: true, nodeIntegration: false },
   });
   editorWin.on('closed', () => (editorWin = null));
+  // Flush the queued save before the window really closes: ask the renderer,
+  // wait for its ack, then close (3s safety net if the renderer is gone).
+  let flushing = false;
+  editorWin.on('close', (e) => {
+    if (flushing) return;
+    flushing = true;
+    e.preventDefault();
+    let done = false;
+    const finish = (): void => { if (done) return; done = true; editorWin?.close(); };
+    ipcMain.once('editor:flushed', finish);
+    setTimeout(finish, 3000);
+    editorWin?.webContents.send('editor:flush');
+  });
   void editorWin.loadFile(renderer('editor')).then(() => editorWin?.webContents.send('editor:init', { file }));
 }
 
@@ -243,12 +270,20 @@ function registerIpc(): void {
     return res.canceled ? null : res.filePaths[0];
   });
   ipcMain.handle('overlay:capture', async (_e, args: { rect: Rect; origin: { x: number; y: number } }) => {
-    const { file, displayId } = await captureAndSave({ x: args.rect.x + args.origin.x, y: args.rect.y + args.origin.y, width: args.rect.width, height: args.rect.height });
-    overlayWins.forEach((w) => w.close());
-    openEditor(file, displayId);
-    return file;
+    try {
+      const { file, displayId } = await captureAndSave({ x: args.rect.x + args.origin.x, y: args.rect.y + args.origin.y, width: args.rect.width, height: args.rect.height });
+      openEditor(file, displayId);
+      return file;
+    } catch (err) {
+      console.error('capture failed', err);
+      return null;
+    } finally {
+      // Always close: a failed capture must not leave the hotkey dead.
+      overlayWins.forEach((w) => w.close());
+    }
   });
   ipcMain.handle('overlay:close', () => overlayWins.forEach((w) => w.close()));
+  ipcMain.on('editor:close', () => editorWin?.close());
   ipcMain.on('overlay:mouse', (e, msg: { type: string; x: number; y: number }) => {
     overlayWins.forEach((w) => { if (w.webContents.id !== e.sender.id) w.webContents.send('overlay:mouse', msg); });
   });
@@ -265,11 +300,11 @@ function registerIpc(): void {
   // The scene JSON beside it keeps the nodes separate so a relaunch rebuilds
   // interactable elements instead of loading the flattened PNG as one image.
   ipcMain.handle('editor:save', (_e, args: { file: string; dataUrl: string; scene?: string }) => {
-    const target = canvasPathFor(args.file);
+    // Scene first, then the flattened PNG, each atomically: a kill between
+    // them leaves the old PNG with the new scene, never a torn file.
+    if (args.scene) writeAtomic(scenePathFor(args.file), args.scene);
     const base64 = args.dataUrl.replace(/^data:image\/png;base64,/, '');
-    fs.mkdirSync(path.dirname(target), { recursive: true });
-    fs.writeFileSync(target, Buffer.from(base64, 'base64'));
-    if (args.scene) fs.writeFileSync(scenePathFor(args.file), args.scene, 'utf8');
+    writeAtomic(canvasPathFor(args.file), Buffer.from(base64, 'base64'));
   });
   ipcMain.handle('editor:readScene', (_e, file: string) => {
     const target = scenePathFor(file);
@@ -282,8 +317,7 @@ function registerIpc(): void {
     });
     if (res.canceled || !res.filePath) return null;
     const base64 = args.dataUrl.replace(/^data:image\/png;base64,/, '');
-    fs.mkdirSync(path.dirname(res.filePath), { recursive: true });
-    fs.writeFileSync(res.filePath, Buffer.from(base64, 'base64'));
+    writeAtomic(res.filePath, Buffer.from(base64, 'base64'));
     return res.filePath;
   });
   ipcMain.handle('editor:deleteCanvas', (_e, file: string) => {

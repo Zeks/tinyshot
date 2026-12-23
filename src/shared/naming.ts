@@ -12,13 +12,13 @@ export function formatTimeStamp(date: Date): string {
   return `${pad(date.getHours())}${pad(date.getMinutes())}${pad(date.getSeconds())}`;
 }
 
-export function screenshotFileName(date: Date): string {
-  return `${formatDateFolder(date)}_${formatTimeStamp(date)}.png`;
+export function screenshotFileName(date: Date, unique?: string): string {
+  return `${formatDateFolder(date)}_${formatTimeStamp(date)}${unique ? `_${unique}` : ''}.png`;
 }
 
-/** screenshots/YYYYMMDD/YYYYMMDD_hhmmss.png under the target folder. */
-export function buildScreenshotPath(targetFolder: string, date: Date): string {
-  return path.join(targetFolder, 'screenshots', formatDateFolder(date), screenshotFileName(date));
+/** screenshots/YYYYMMDD/YYYYMMDD_hhmmss[_unique].png under the target folder. */
+export function buildScreenshotPath(targetFolder: string, date: Date, unique?: string): string {
+  return path.join(targetFolder, 'screenshots', formatDateFolder(date), screenshotFileName(date, unique));
 }
 
 /** Split a screenshot path into its target folder + date folder + stem. */

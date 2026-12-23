@@ -183,19 +183,24 @@ function serialize(): Serialized[] {
     });
 }
 
-async function restore(items: Serialized[]): Promise<void> {
+async function restore(items: Serialized[], isStale: () => boolean = () => false): Promise<void> {
   layer.children.filter((n: Konva.Node) => n !== tr).forEach((n: Konva.Node) => n.destroy());
   tr.nodes([]);
   // Sequential: async rebuilds (base/paste/blur) must land in z-order,
   // or the base image loads last and covers everything drawn beneath it.
-  for (const s of items) await rebuild(s);
+  for (const s of items) {
+    if (isStale()) return; // a newer openFile superseded this restore
+    await rebuild(s, isStale);
+    if (isStale()) return; // rebuild's async load landed after a newer open
+  }
   layer.batchDraw();
 }
 
-async function rebuild(s: Serialized): Promise<void> {
+async function rebuild(s: Serialized, isStale: () => boolean = () => false): Promise<void> {
   let node: Konva.Node | null = null;
   if ((s.kind === 'base' || s.kind === 'paste') && s.src) {
     const img = await loadImage(s.src);
+    if (isStale()) return; // don't add a node to a layer a newer open cleared
     if (s.kind === 'base') baseImage = img;
     node = new KonvaGlobal.Image({ image: img, x: s.x, y: s.y, width: s.width, height: s.height, draggable: true });
   } else if (s.kind === 'rect') {
@@ -209,10 +214,13 @@ async function rebuild(s: Serialized): Promise<void> {
   } else if (s.kind === 'blur') {
     const src = s.src ?? gaussianPatch({ x: s.x, y: s.y, width: s.width, height: s.height }, s.blurRadius);
     const img = await loadImage(src);
+    if (isStale()) return;
     node = new KonvaGlobal.Image({ image: img, x: s.x, y: s.y, width: s.width, height: s.height, draggable: true });
   } else if (s.kind === 'erase') {
     node = new KonvaGlobal.Rect({ x: s.x, y: s.y, width: s.width, height: s.height, fillPatternImage: new Image(), draggable: true });
-    (node as Konva.Rect).fillPatternImage((await loadImage(checkerboard())));
+    const pattern = await loadImage(checkerboard());
+    if (isStale()) return;
+    (node as Konva.Rect).fillPatternImage(pattern);
   }
   if (!node) return;
   tag(node, s.kind);
@@ -564,17 +572,26 @@ function exportDataUrl(): string {
   return c.toDataURL('image/png');
 }
 
-async function saveCurrent(): Promise<void> {
-  if (!currentFile) return;
+/** Saves run through a queue so overlapping triggers (auto-save, Ctrl+S, flush) never interleave. */
+let saveQueue: Promise<void> = Promise.resolve();
+function saveCurrent(): Promise<void> {
+  if (!currentFile) return Promise.resolve();
+  const file = currentFile;
+  // Snapshot synchronously, at call time: the layer may show another file by
+  // the time the queued write runs.
   const dataUrl = exportDataUrl();
   const items = serialize();
-  stateByFile.set(currentFile, items);
-  // The base must stay the pristine original: after a save, loadBase() returns
-  // the flattened _canvas.png, and restoring that as base would duplicate
-  // every annotation on top of itself.
-  const base = items.find((i) => i.kind === 'base');
-  if (base) base.src = await window.tinyshot.readOriginal(currentFile);
-  await window.tinyshot.saveEditor({ file: currentFile, dataUrl, scene: JSON.stringify(items) });
+  stateByFile.set(file, items);
+  const run = saveQueue.then(async () => {
+    // The base must stay the pristine original: after a save, loadBase() returns
+    // the flattened _canvas.png, and restoring that as base would duplicate
+    // every annotation on top of itself.
+    const base = items.find((i) => i.kind === 'base');
+    if (base) base.src = await window.tinyshot.readOriginal(file);
+    await window.tinyshot.saveEditor({ file, dataUrl, scene: JSON.stringify({ v: 1, savedAt: new Date().toISOString(), items }) });
+  });
+  saveQueue = run.catch(() => {}); // a failed save must not jam the queue
+  return run;
 }
 
 async function saveAs(): Promise<void> {
@@ -589,10 +606,12 @@ function scheduleAutoSave(): void {
   autoSaveTimer = setTimeout(() => void saveCurrent(), 500);
 }
 
-async function loadBaseImage(dataUrl: string): Promise<void> {
+async function loadBaseImage(dataUrl: string, isStale: () => boolean = () => false): Promise<void> {
   layer.children.filter((n: Konva.Node) => n !== tr).forEach((n: Konva.Node) => n.destroy());
   tr.nodes([]);
-  baseImage = await loadImage(dataUrl);
+  const img = await loadImage(dataUrl);
+  if (isStale()) return;
+  baseImage = img;
   const node = new KonvaGlobal.Image({ image: baseImage, x: 0, y: 0, width: baseImage.naturalWidth, height: baseImage.naturalHeight, draggable: true });
   tag(node, 'base');
   wire(node);
@@ -605,7 +624,10 @@ function markActive(file: string): void {
   flowEl.querySelectorAll<HTMLImageElement>('img').forEach((img) => img.classList.toggle('active', img.title === file));
 }
 
+let openGeneration = 0;
 async function openFile(file: string): Promise<void> {
+  const gen = ++openGeneration;
+  const isStale = (): boolean => gen !== openGeneration;
   undoStack.clear();
   refreshUndoButtons();
   if (currentFile) stateByFile.set(currentFile, serialize());
@@ -614,23 +636,26 @@ async function openFile(file: string): Promise<void> {
   markActive(file);
   const saved = stateByFile.get(file);
   if (saved) {
-    await restore(saved);
+    await restore(saved, isStale);
     return;
   }
   // Durable scene first: rebuilds separate, interactable nodes on relaunch.
   const scene = await window.tinyshot.readScene(file);
+  if (isStale()) return;
   if (scene) {
     try {
-      const items = JSON.parse(scene) as Serialized[];
+      const parsed = JSON.parse(scene) as Serialized[] | { v?: number; savedAt?: string; items?: Serialized[] };
+      const items = Array.isArray(parsed) ? parsed : parsed.items ?? []; // legacy bare-array scenes still load
       if (items.length) {
         stateByFile.set(file, items);
-        await restore(items);
+        await restore(items, isStale);
         return;
       }
     } catch { /* corrupt scene: fall through to the flattened canvas */ }
   }
+  if (isStale()) return;
   // Edited canvas if one exists, else the pristine original.
-  await loadBaseImage(await window.tinyshot.loadBase(file));
+  await loadBaseImage(await window.tinyshot.loadBase(file), isStale);
 }
 
 /** Stash the current canvas, drop the canvas file, and show the original. */
@@ -782,6 +807,12 @@ window.addEventListener('keydown', (e) => {
     e.preventDefault();
     void saveCurrent();
   }
+});
+// Flush handshake: main asks on 'close', we await the queued save, then ack.
+window.tinyshot.onFlush(async () => {
+  if (autoSaveTimer) { clearTimeout(autoSaveTimer); autoSaveTimer = null; }
+  try { await saveCurrent(); } catch { /* ack regardless: a stuck flush must not block close */ }
+  window.tinyshot.flushDone();
 });
 window.addEventListener('beforeunload', () => void saveCurrent());
 

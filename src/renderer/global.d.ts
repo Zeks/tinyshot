@@ -5,7 +5,7 @@ export interface TinyshotApi {
   getSettings(): Promise<Settings>;
   saveSettings(s: Settings): Promise<Settings>;
   pickFolder(): Promise<string | null>;
-  capture(args: { rect: Rect; origin: { x: number; y: number } }): Promise<string>;
+  capture(args: { rect: Rect; origin: { x: number; y: number } }): Promise<string | null>;
   closeOverlay(): Promise<void>;
   listRecent(limit: number): Promise<string[]>;
   readImage(file: string): Promise<string>;
@@ -26,6 +26,9 @@ export interface TinyshotApi {
   overlayMouse(type: string, x: number, y: number): void;
   onOverlayMouse(cb: (msg: { type: string; x: number; y: number }) => void): void;
   onEditorInit(cb: (args: { file: string }) => void): void;
+  onFlush(cb: () => void): void;
+  flushDone(): void;
+  closeEditor(): void;
 }
 
 declare global {
