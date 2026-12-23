@@ -145,7 +145,7 @@ function serialize(): Serialized[] {
 }
 
 function restore(items: Serialized[]): void {
-  layer.children.filter((n) => n !== tr).forEach((n) => n.destroy());
+  layer.children.filter((n: Konva.Node) => n !== tr).forEach((n: Konva.Node) => n.destroy());
   tr.nodes([]);
   for (const s of items) void rebuild(s);
   layer.batchDraw();
@@ -306,7 +306,7 @@ async function openFile(file: string): Promise<void> {
     restore(saved);
     return;
   }
-  layer.children.filter((n) => n !== tr).forEach((n) => n.destroy());
+  layer.children.filter((n: Konva.Node) => n !== tr).forEach((n: Konva.Node) => n.destroy());
   tr.nodes([]);
   const dataUrl = await window.tinyshot.readImage(file);
   baseImage = await loadImage(dataUrl);
@@ -342,7 +342,7 @@ window.addEventListener('keydown', (e) => {
   if ((e.target as HTMLElement).tagName === 'INPUT') return;
   if (e.key === 'Delete' || e.key === 'Backspace') {
     const sel = tr.nodes();
-    sel.forEach((n) => n.destroy());
+    sel.forEach((n: Konva.Node) => n.destroy());
     tr.nodes([]);
     fitCanvas();
   } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'c') {
