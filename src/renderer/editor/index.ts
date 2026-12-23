@@ -186,12 +186,34 @@ async function rebuild(s: Serialized): Promise<void> {
   fitCanvas();
 }
 
+let dragGroup: Map<Konva.Node, { x: number; y: number }> | null = null;
+
 function wire(node: Konva.Node): void {
-  node.on('click tap', () => {
-    tr.nodes([node]);
-    tr.keepRatio(kindOf(node) === 'paste' || kindOf(node) === 'base' || kindOf(node) === 'blur');
+  node.on('click tap', (e: Konva.KonvaEventObject<MouseEvent>) => {
+    if (e.evt.ctrlKey || e.evt.metaKey) {
+      const sel = tr.nodes();
+      tr.nodes(sel.includes(node) ? sel.filter((n) => n !== node) : [...sel, node]);
+    } else {
+      tr.nodes([node]);
+      tr.keepRatio(kindOf(node) === 'paste' || kindOf(node) === 'base' || kindOf(node) === 'blur');
+    }
     layer.batchDraw();
   });
+  // Group drag: dragging one of several selected nodes moves them all together.
+  node.on('dragstart', () => {
+    const sel = tr.nodes();
+    dragGroup = sel.length > 1 && sel.includes(node) ? new Map(sel.map((n) => [n, { x: n.x(), y: n.y() }])) : null;
+  });
+  node.on('dragmove', () => {
+    if (!dragGroup) return;
+    const start = dragGroup.get(node);
+    if (!start) return;
+    const dx = node.x() - start.x;
+    const dy = node.y() - start.y;
+    for (const [n, s] of dragGroup) if (n !== node) n.position({ x: s.x + dx, y: s.y + dy });
+    layer.batchDraw();
+  });
+  node.on('dragend', () => { dragGroup = null; });
   node.on('dragend transformend', () => {
     if (kindOf(node) === 'blur' && node instanceof KonvaGlobal.Image) {
       const r = node.getClientRect({ relativeTo: stage });
@@ -230,15 +252,24 @@ function startTextEdit(r: Rect): void {
   ta.style.height = `${r.height}px`;
   ta.style.fontSize = `${fontSize}px`;
   ta.style.color = color();
+  ta.style.textAlign = 'right';
   holder.appendChild(ta);
+  // Bold blinking caret bar pinned to the right edge of the dragged area.
+  const caretBar = document.createElement('div');
+  caretBar.className = 'textCaret';
+  caretBar.style.left = `${r.x + r.width - 6}px`;
+  caretBar.style.top = `${r.y + 2}px`;
+  caretBar.style.height = `${Math.max(4, r.height - 4)}px`;
+  holder.appendChild(caretBar);
   let done = false;
   const finish = (commit: boolean): void => {
     if (done) return;
     done = true;
     const value = ta.value;
     ta.remove();
+    caretBar.remove();
     if (!commit || !value) { setTool('select'); return; }
-    const node = new KonvaGlobal.Text({ x: r.x, y: r.y, width: r.width, text: value, fontSize, fill: color(), draggable: true });
+    const node = new KonvaGlobal.Text({ x: r.x, y: r.y, width: r.width, align: 'right', text: value, fontSize, fill: color(), draggable: true });
     tag(node, 'text');
     wire(node);
     layer.add(node as Konva.Shape);
@@ -296,10 +327,47 @@ stage.on('mouseup', () => {
   wire(node);
   layer.add(node as Konva.Shape);
   tr.moveToTop();
+  tr.nodes([node]); // every created element is immediately selected, framed with handles
+  tr.keepRatio(kind === 'blur');
   setTool('select');
   fitCanvas();
 });
+
+// Ctrl-drag on empty canvas: rubber-band multi-select, then drag the group together.
+let selStart: { x: number; y: number } | null = null;
+let selPreview: Konva.Node | null = null;
+let suppressClick = false;
+stage.on('mousedown', (e: Konva.KonvaEventObject<MouseEvent>) => {
+  if (tool !== 'select' || !e.evt.ctrlKey || e.target !== stage) return;
+  selStart = pointerPos();
+  selPreview = new KonvaGlobal.Rect({ x: selStart.x, y: selStart.y, width: 0, height: 0, fill: 'rgba(26,127,55,0.15)', stroke: '#1a7f37', strokeWidth: 1, dash: [4, 4] });
+  layer.add(selPreview as Konva.Shape);
+});
+stage.on('mousemove', () => {
+  if (!selStart || !selPreview) return;
+  const r = normalizeRect(selStart.x, selStart.y, pointerPos().x, pointerPos().y);
+  selPreview.position({ x: r.x, y: r.y });
+  selPreview.width(r.width);
+  selPreview.height(r.height);
+  layer.batchDraw();
+});
+stage.on('mouseup', () => {
+  if (!selStart || !selPreview) return;
+  const r = normalizeRect(selStart.x, selStart.y, pointerPos().x, pointerPos().y);
+  selPreview.destroy();
+  selPreview = null;
+  selStart = null;
+  suppressClick = true; // the click that follows must not clear the new selection
+  const picked = layer.children.filter((n: Konva.Node) => {
+    if (n === tr) return false;
+    const cr = n.getClientRect({ relativeTo: stage });
+    return cr.x < r.x + r.width && cr.x + cr.width > r.x && cr.y < r.y + r.height && cr.y + cr.height > r.y;
+  });
+  tr.nodes(picked as Konva.Shape[]);
+  layer.batchDraw();
+});
 stage.on('click tap', (e: Konva.KonvaEventObject<MouseEvent>) => {
+  if (suppressClick) { suppressClick = false; return; }
   if (e.target === stage) { tr.nodes([]); layer.batchDraw(); }
 });
 
