@@ -16,6 +16,9 @@ function acceleratorFromEvent(e: KeyboardEvent): string | null {
   if (named[key]) main = named[key];
   else if (key === ' ') main = 'space';
   else if (/^f\d+$/.test(key)) main = key;
+  // Physical key (e.code), so recording works under the Russian layout too.
+  else if (/^Key[A-Z]$/.test(e.code)) main = e.code.slice(3).toLowerCase();
+  else if (/^Digit\d$/.test(e.code)) main = e.code.slice(5);
   else if (key.length === 1) main = key;
   else return null;
   const parts: string[] = [];

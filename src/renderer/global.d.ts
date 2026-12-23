@@ -19,6 +19,7 @@ export interface TinyshotApi {
   readStash(file: string): Promise<string | null>;
   clearStash(file: string): Promise<void>;
   copyImage(dataUrl: string): Promise<void>;
+  readClipboard(): Promise<string | null>;
   onOverlayInit(cb: (args: { scaleFactor: number; displayId: number }) => void): void;
   onEditorInit(cb: (args: { file: string }) => void): void;
 }

@@ -492,12 +492,12 @@ shapeChevron.addEventListener('click', (e) => {
 });
 document.addEventListener('click', (e) => { if (!shapeGroup.contains(e.target as Node)) closeShapeMenu(); });
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeShapeMenu(); });
-// Single-key tool shortcuts (ignored while typing).
-const toolKeys: Record<string, Tool> = { v: 'select', r: 'rect', o: 'ellipse', a: 'arrow', b: 'blur', t: 'text', e: 'erase' };
+// Single-key tool shortcuts, by physical key (e.code) so Russian layout works too.
+const toolKeys: Record<string, Tool> = { KeyV: 'select', KeyR: 'rect', KeyO: 'ellipse', KeyA: 'arrow', KeyB: 'blur', KeyT: 'text', KeyE: 'erase' };
 window.addEventListener('keydown', (e) => {
   if ((e.target as HTMLElement).tagName === 'INPUT' || (e.target as HTMLElement).tagName === 'TEXTAREA') return;
   if (e.ctrlKey || e.metaKey || e.altKey) return;
-  const t = toolKeys[e.key.toLowerCase()];
+  const t = toolKeys[e.code];
   if (t) setTool(t);
 });
 // Colour swatch + stroke width readout.
@@ -679,38 +679,49 @@ window.addEventListener('keydown', (e) => {
     tr.nodes([]);
     fitCanvas();
     scheduleAutoSave();
-  } else if ((e.ctrlKey || e.metaKey) && e.key === '0') {
+  } else if ((e.ctrlKey || e.metaKey) && e.code === 'Digit0') {
     e.preventDefault();
     fitZoom();
-  } else if ((e.ctrlKey || e.metaKey) && e.key === '1') {
+  } else if ((e.ctrlKey || e.metaKey) && e.code === 'Digit1') {
     e.preventDefault();
     actualSize();
-  } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z' && !e.shiftKey) {
+  } else if ((e.ctrlKey || e.metaKey) && e.code === 'KeyZ' && !e.shiftKey) {
     e.preventDefault();
     void undo();
-  } else if ((e.ctrlKey || e.metaKey) && ((e.key.toLowerCase() === 'z' && e.shiftKey) || e.key.toLowerCase() === 'y')) {
+  } else if ((e.ctrlKey || e.metaKey) && (e.code === 'KeyZ' && e.shiftKey || e.code === 'KeyY')) {
     e.preventDefault();
     void redo();
-  } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'c') {
+  } else if ((e.ctrlKey || e.metaKey) && e.code === 'KeyC') {
     clipboardDataUrl = exportDataUrl();
     void window.tinyshot.copyImage(clipboardDataUrl);
-  } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'v' && clipboardDataUrl) {
-    pushUndo();
+  } else if ((e.ctrlKey || e.metaKey) && e.code === 'KeyV') {
+    e.preventDefault();
     const p = pointerPos();
-    void loadImage(clipboardDataUrl).then((img) => {
-      const node = new KonvaGlobal.Image({ image: img, x: p.x, y: p.y, width: img.naturalWidth, height: img.naturalHeight, draggable: true });
-      tag(node, 'paste');
-      wire(node);
-      layer.add(node as Konva.Shape);
-      tr.moveToTop();
-      tr.nodes([node]);
-      fitCanvas();
-      scheduleAutoSave();
+    void window.tinyshot.readClipboard().then((system) => {
+      const src = system ?? clipboardDataUrl;
+      if (!src) return;
+      pushUndo();
+      void loadImage(src).then((img) => {
+        const offCanvas = p.x < 0 || p.y < 0 || p.x > stage.width() || p.y > stage.height();
+        const node = new KonvaGlobal.Image({
+          image: img,
+          x: offCanvas ? Math.max(0, (stage.width() - img.naturalWidth) / 2) : p.x,
+          y: offCanvas ? Math.max(0, (stage.height() - img.naturalHeight) / 2) : p.y,
+          width: img.naturalWidth, height: img.naturalHeight, draggable: true,
+        });
+        tag(node, 'paste');
+        wire(node);
+        layer.add(node as Konva.Shape);
+        tr.moveToTop();
+        tr.nodes([node]);
+        fitCanvas();
+        scheduleAutoSave();
+      });
     });
-  } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's' && e.shiftKey) {
+  } else if ((e.ctrlKey || e.metaKey) && e.code === 'KeyS' && e.shiftKey) {
     e.preventDefault();
     void saveAs();
-  } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
+  } else if ((e.ctrlKey || e.metaKey) && e.code === 'KeyS') {
     e.preventDefault();
     void saveCurrent();
   }

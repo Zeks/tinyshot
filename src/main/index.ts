@@ -253,6 +253,14 @@ function registerIpc(): void {
     const png = Buffer.from(dataUrl.replace(/^data:image\/png;base64,/, ''), 'base64');
     await clipboard.write([new ClipboardItem({ 'image/png': new Blob([png], { type: 'image/png' }) })]);
   });
+  ipcMain.handle('editor:readClipboard', async () => {
+    for (const item of await clipboard.read()) {
+      if (!item.types.includes('image/png')) continue;
+      const png = Buffer.from(await (await item.getType('image/png')).arrayBuffer());
+      return `data:image/png;base64,${png.toString('base64')}`;
+    }
+    return null;
+  });
 }
 
 app.whenReady().then(() => {
