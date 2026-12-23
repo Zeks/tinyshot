@@ -28,17 +28,19 @@ export function clearSnapshots(state: AppState): void {
   state.snapshots.clear();
 }
 
-/** Standard arrow cursor, drawn at device px (x, y) with hotspot at (0, 0). */
+/** Standard arrow cursor, drawn at device px (x, y) with hotspot at (0, 0). Traced from aero_arrow.cur: 12x19 glyph in a 32px bitmap. */
 export function drawCursor(ctx: CanvasRenderingContext2D, x: number, y: number, size: number): void {
   const s = size / 32;
   ctx.beginPath();
   ctx.moveTo(x, y);
-  ctx.lineTo(x, y + 28 * s);
-  ctx.lineTo(x + 7 * s, y + 21 * s);
-  ctx.lineTo(x + 11 * s, y + 33 * s);
-  ctx.lineTo(x + 15 * s, y + 31 * s);
-  ctx.lineTo(x + 11 * s, y + 19 * s);
-  ctx.lineTo(x + 20 * s, y + 19 * s);
+  ctx.lineTo(x + 12 * s, y + 12 * s);
+  ctx.lineTo(x + 12 * s, y + 13 * s);
+  ctx.lineTo(x + 4 * s, y + 14 * s);
+  ctx.lineTo(x + 5 * s, y + 16 * s);
+  ctx.lineTo(x + 8 * s, y + 19 * s);
+  ctx.lineTo(x + 10 * s, y + 18 * s);
+  ctx.lineTo(x + 7 * s, y + 13 * s);
+  ctx.lineTo(x, y + 13 * s);
   ctx.closePath();
   ctx.fillStyle = '#fff';
   ctx.fill();
@@ -50,16 +52,17 @@ export function drawCursor(ctx: CanvasRenderingContext2D, x: number, y: number, 
 /** Composite the frozen cursor onto a cropped PNG at its frozen position. */
 async function withCursor(png: Buffer, cursor: { x: number; y: number }, rect: Rect, scale: number): Promise<Buffer> {
   const win = new BrowserWindow({ show: false, width: 1, height: 1, webPreferences: { contextIsolation: false, nodeIntegration: false } });
-  await win.loadURL(`data:text/html,<canvas id="c"></canvas><script>
+  // encodeURIComponent: the `#` in '#fff'/'#000' would truncate the data URL.
+  await win.loadURL('data:text/html,' + encodeURIComponent(`<canvas id="c"></canvas><script>
     window.paint=async(png,cx,cy,size)=>{
       const c=document.getElementById('c'),x=c.getContext('2d');
       const i=new Image(); await new Promise(r=>{i.onload=r;i.src='data:image/png;base64,'+png;});
       c.width=i.naturalWidth; c.height=i.naturalHeight; x.drawImage(i,0,0);
       const s=size/32; x.beginPath();
-      x.moveTo(cx,cy); x.lineTo(cx,cy+28*s); x.lineTo(cx+7*s,cy+21*s); x.lineTo(cx+11*s,cy+33*s);
-      x.lineTo(cx+15*s,cy+31*s); x.lineTo(cx+11*s,cy+19*s); x.lineTo(cx+20*s,cy+19*s); x.closePath();
+      x.moveTo(cx,cy); x.lineTo(cx+12*s,cy+12*s); x.lineTo(cx+12*s,cy+13*s); x.lineTo(cx+4*s,cy+14*s);
+      x.lineTo(cx+5*s,cy+16*s); x.lineTo(cx+8*s,cy+19*s); x.lineTo(cx+10*s,cy+18*s); x.lineTo(cx+7*s,cy+13*s); x.lineTo(cx,cy+13*s); x.closePath();
       x.fillStyle='#fff'; x.fill(); x.strokeStyle='#000'; x.lineWidth=Math.max(1,s); x.stroke();
-      return c.toDataURL();};</script>`);
+      return c.toDataURL();};</script>`));
   const dataUrl = await win.webContents.executeJavaScript(
     `window.paint(${JSON.stringify(png.toString('base64'))}, ${JSON.stringify((cursor.x - rect.x) * scale)}, ${JSON.stringify((cursor.y - rect.y) * scale)}, ${JSON.stringify(32 * scale)})`,
   );
@@ -70,7 +73,7 @@ async function withCursor(png: Buffer, cursor: { x: number; y: number }, rect: R
 /** Composite per-display patches into one PNG via a hidden canvas window. */
 export async function stitchPatches(patches: { dataUrl: string; dx: number; dy: number; dw: number; dh: number }[], width: number, height: number): Promise<Buffer> {
   const win = new BrowserWindow({ show: false, width: 1, height: 1, webPreferences: { contextIsolation: false, nodeIntegration: false } });
-  await win.loadURL(`data:text/html,<canvas id="c" width="${width}" height="${height}"></canvas><script>window.stitch=async(p)=>{const c=document.getElementById('c'),x=c.getContext('2d');for(const q of p){const i=new Image();await new Promise(r=>{i.onload=r;i.src=q.dataUrl;});x.drawImage(i,q.dx,q.dy,q.dw,q.dh);}return c.toDataURL();};</script>`);
+  await win.loadURL('data:text/html,' + encodeURIComponent(`<canvas id="c" width="${width}" height="${height}"></canvas><script>window.stitch=async(p)=>{const c=document.getElementById('c'),x=c.getContext('2d');for(const q of p){const i=new Image();await new Promise(r=>{i.onload=r;i.src=q.dataUrl;});x.drawImage(i,q.dx,q.dy,q.dw,q.dh);}return c.toDataURL();};</script>`));
   const dataUrl = await win.webContents.executeJavaScript(`window.stitch(${JSON.stringify(patches)})`);
   win.destroy();
   return Buffer.from(dataUrl.replace(/^data:image\/png;base64,/, ''), 'base64');

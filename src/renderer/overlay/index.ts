@@ -13,17 +13,24 @@ let withCursor = true;
 let frozenCursor: { x: number; y: number } | null = null;
 let scaleFactor = 1;
 
-/** Draw the standard arrow at device px (x, y), hotspot at (0, 0). */
+/**
+ * Draw the standard arrow at device px (x, y), hotspot at (0, 0).
+ * Polygon traced from the real 32px aero_arrow.cur glyph: it occupies only
+ * 12x19 of the 32px bitmap, so `size` is the bitmap size (32 * scaleFactor),
+ * not the glyph height.
+ */
 function drawCursor(ctx: CanvasRenderingContext2D, x: number, y: number, size: number): void {
   const s = size / 32;
   ctx.beginPath();
   ctx.moveTo(x, y);
-  ctx.lineTo(x, y + 28 * s);
-  ctx.lineTo(x + 7 * s, y + 21 * s);
-  ctx.lineTo(x + 11 * s, y + 33 * s);
-  ctx.lineTo(x + 15 * s, y + 31 * s);
-  ctx.lineTo(x + 11 * s, y + 19 * s);
-  ctx.lineTo(x + 20 * s, y + 19 * s);
+  ctx.lineTo(x + 12 * s, y + 12 * s);
+  ctx.lineTo(x + 12 * s, y + 13 * s);
+  ctx.lineTo(x + 4 * s, y + 14 * s);
+  ctx.lineTo(x + 5 * s, y + 16 * s);
+  ctx.lineTo(x + 8 * s, y + 19 * s);
+  ctx.lineTo(x + 10 * s, y + 18 * s);
+  ctx.lineTo(x + 7 * s, y + 13 * s);
+  ctx.lineTo(x, y + 13 * s);
   ctx.closePath();
   ctx.fillStyle = '#fff';
   ctx.fill();
