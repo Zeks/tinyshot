@@ -648,7 +648,9 @@ async function refreshFlow(): Promise<void> {
     const img = document.createElement('img');
     img.src = await window.tinyshot.loadBase(file);
     img.title = file;
-    img.style.height = `${settings?.flowThumbSize ?? 120}px`;
+    const size = settings?.flowThumbSize ?? 120;
+    img.style.height = `${size}px`;
+    img.style.width = `${Math.round(size * 16 / 9)}px`;
     img.classList.toggle('active', file === currentFile);
     img.addEventListener('click', () => void openFile(file));
     img.addEventListener('contextmenu', (e) => {
@@ -662,7 +664,10 @@ async function refreshFlow(): Promise<void> {
 flowSize.addEventListener('input', () => {
   const size = Number(flowSize.value);
   if (settings) settings.flowThumbSize = size;
-  flowEl.querySelectorAll<HTMLImageElement>('img').forEach((img) => { img.style.height = `${size}px`; });
+  flowEl.querySelectorAll<HTMLImageElement>('img').forEach((img) => {
+    img.style.height = `${size}px`;
+    img.style.width = `${Math.round(size * 16 / 9)}px`;
+  });
 });
 
 window.addEventListener('keydown', (e) => {
