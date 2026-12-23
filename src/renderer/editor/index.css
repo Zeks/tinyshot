@@ -5,28 +5,32 @@ body { display: flex; flex-direction: column; overflow: hidden; }
 /* ---- Toolbar: grouped icon buttons, dividers, pop-up menu, active state ---- */
 #toolbar { display: flex; gap: 4px; align-items: center; padding: 6px 8px; border-bottom: 1px solid #ccc; background: #f5f5f5; flex-wrap: nowrap; overflow-x: auto; }
 .toolGroup { display: flex; gap: 2px; align-items: center; position: relative; }
-.toolBtn { display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; padding: 0; border: 1px solid transparent; border-radius: 6px; background: transparent; color: #222; cursor: pointer; }
+.toolBtn { display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; padding: 0; border: 1px solid transparent; border-radius: 6px; background: transparent; color: #222; cursor: pointer; transition: background 0.12s ease, color 0.12s ease, transform 0.12s ease, box-shadow 0.12s ease; }
 .toolBtn svg { width: 20px; height: 20px; }
-.toolBtn:hover { background: #e3e3e3; }
+.toolBtn:hover { background: #e3e3e3; transform: translateY(-1px); box-shadow: 0 2px 6px rgba(0, 0, 0, 0.15); }
+.toolBtn:active { transform: scale(0.9); box-shadow: none; }
 .toolBtn:focus-visible { outline: 2px solid #1a7f37; outline-offset: 1px; }
-.toolBtn.active { background: #1a7f37; color: #fff; }
-.toolBtn[aria-pressed="true"] { background: #1a7f37; color: #fff; }
+.toolBtn.active, .toolBtn[aria-pressed="true"] { background: #1a7f37; color: #fff; }
+.toolBtn.active:hover, .toolBtn[aria-pressed="true"]:hover { background: #166b2e; }
 /* Split button: main area activates last shape, chevron opens the menu */
 .splitMain { border-top-right-radius: 0; border-bottom-right-radius: 0; }
 .splitChevron { width: 22px; border-top-left-radius: 0; border-bottom-left-radius: 0; }
 .splitChevron svg { width: 14px; height: 14px; }
 .menu { display: none; position: absolute; top: calc(100% + 4px); left: 0; z-index: 20; min-width: 180px; padding: 4px; background: #fff; border: 1px solid #ccc; border-radius: 8px; box-shadow: 0 4px 16px rgba(0, 0, 0, 0.18); }
 .split.open .menu { display: block; }
-.menu button { display: flex; align-items: center; gap: 10px; width: 100%; padding: 8px 10px; border: none; border-radius: 5px; background: transparent; font: inherit; font-size: 14px; text-align: left; cursor: pointer; }
+.menu button { display: flex; align-items: center; gap: 10px; width: 100%; padding: 8px 10px; border: none; border-radius: 5px; background: transparent; font: inherit; font-size: 14px; text-align: left; cursor: pointer; transition: background 0.12s ease, color 0.12s ease, transform 0.12s ease; }
 .menu button svg { width: 18px; height: 18px; flex: none; }
 .menu button:hover, .menu button:focus-visible { background: #e8f2ea; outline: none; }
+.menu button:active { transform: scale(0.97); }
 .menu button.active { background: #1a7f37; color: #fff; }
 .menu kbd { margin-left: auto; padding: 1px 6px; border: 1px solid #bbb; border-bottom-width: 2px; border-radius: 4px; background: #f5f5f5; font: 11px system-ui, sans-serif; color: #555; }
 .menu button.active kbd { border-color: #fff; background: transparent; color: #fff; }
 .divider { width: 1px; height: 28px; margin: 0 6px; background: #ccc; flex: none; }
 .styleGroup { gap: 10px; padding: 0 4px; }
 /* Colour: native picker rendered as a swatch with an underline bar */
-.swatch { position: relative; display: inline-flex; width: 36px; height: 36px; border-radius: 6px; overflow: hidden; cursor: pointer; border: 1px solid #bbb; background: #fff; }
+.swatch { position: relative; display: inline-flex; width: 36px; height: 36px; border-radius: 6px; overflow: hidden; cursor: pointer; border: 1px solid #bbb; background: #fff; transition: transform 0.12s ease, box-shadow 0.12s ease; }
+.swatch:hover { transform: translateY(-1px); box-shadow: 0 2px 6px rgba(0, 0, 0, 0.15); }
+.swatch:active { transform: scale(0.9); }
 .swatch input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
 .swatchBar { position: absolute; left: 4px; right: 4px; bottom: 4px; height: 8px; border-radius: 2px; background: #ff0000; pointer-events: none; }
 .widthControl { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; color: #444; }
@@ -35,13 +39,16 @@ body { display: flex; flex-direction: column; overflow: hidden; }
 .spacer { flex: 1; }
 #fileName { color: #555; font-size: 13px; white-space: nowrap; }
 #zoomLabel { color: #555; font-size: 13px; min-width: 44px; text-align: right; }
-.zoomBtn { height: 28px; padding: 0 10px; border: 1px solid #ccc; border-radius: 6px; background: #fff; color: #222; font: inherit; font-size: 13px; cursor: pointer; }
-.zoomBtn:hover { background: #e3e3e3; }
-.saveBtn { display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 14px; border: 1px solid #1a7f37; border-radius: 6px; background: #1a7f37; color: #fff; font: inherit; font-size: 14px; cursor: pointer; }
+.zoomBtn { height: 28px; padding: 0 10px; border: 1px solid #ccc; border-radius: 6px; background: #fff; color: #222; font: inherit; font-size: 13px; cursor: pointer; transition: background 0.12s ease, transform 0.12s ease, box-shadow 0.12s ease; }
+.zoomBtn:hover { background: #e3e3e3; transform: translateY(-1px); box-shadow: 0 2px 6px rgba(0, 0, 0, 0.12); }
+.zoomBtn:active { transform: scale(0.92); box-shadow: none; }
+.saveBtn { display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 14px; border: 1px solid #1a7f37; border-radius: 6px; background: #1a7f37; color: #fff; font: inherit; font-size: 14px; cursor: pointer; transition: background 0.12s ease, transform 0.12s ease, box-shadow 0.12s ease; }
 .saveBtn svg { width: 18px; height: 18px; }
-.saveBtn:hover { background: #166b2e; }
-.saveAsBtn { height: 36px; padding: 0 14px; border: 1px solid #1a7f37; border-radius: 6px; background: #fff; color: #1a7f37; font: inherit; font-size: 14px; cursor: pointer; }
-.saveAsBtn:hover { background: #e8f2ea; }
+.saveBtn:hover { background: #166b2e; transform: translateY(-1px); box-shadow: 0 3px 8px rgba(26, 127, 55, 0.35); }
+.saveBtn:active { transform: scale(0.95); box-shadow: none; }
+.saveAsBtn { height: 36px; padding: 0 14px; border: 1px solid #1a7f37; border-radius: 6px; background: #fff; color: #1a7f37; font: inherit; font-size: 14px; cursor: pointer; transition: background 0.12s ease, transform 0.12s ease, box-shadow 0.12s ease; }
+.saveAsBtn:hover { background: #e8f2ea; transform: translateY(-1px); box-shadow: 0 2px 6px rgba(0, 0, 0, 0.12); }
+.saveAsBtn:active { transform: scale(0.95); box-shadow: none; }
 
 #canvasWrap { flex: 1; overflow: auto; background: #ddd; display: flex; align-items: flex-start; justify-content: center; padding: 16px; }
 #stageHolder { position: relative; }
@@ -50,10 +57,13 @@ body { display: flex; flex-direction: column; overflow: hidden; }
 @keyframes textBlink { 50% { opacity: 0; } }
 #flowWrap { border-top: 1px solid #ccc; display: flex; flex-direction: column; }
 #flow { display: flex; gap: 8px; overflow-x: auto; padding: 8px; }
-#flow img { border: 2px solid transparent; cursor: pointer; object-fit: cover; flex: none; }
+#flow img { border: 2px solid transparent; cursor: pointer; object-fit: cover; flex: none; transition: transform 0.12s ease, box-shadow 0.12s ease, border-color 0.12s ease; }
+#flow img:hover { transform: translateY(-2px) scale(1.03); box-shadow: 0 4px 10px rgba(0, 0, 0, 0.25); }
+#flow img:active { transform: scale(0.97); }
 #flow img.active { border-color: #1a7f37; }
 .flowMenu { position: fixed; z-index: 50; background: #fff; border: 1px solid #ccc; box-shadow: 0 4px 16px rgba(0,0,0,.2); padding: 4px; display: flex; flex-direction: column; min-width: 180px; }
-.flowMenu button { text-align: left; background: none; border: none; padding: 6px 10px; cursor: pointer; font-size: 13px; }
+.flowMenu button { text-align: left; background: none; border: none; padding: 6px 10px; cursor: pointer; font-size: 13px; transition: background 0.12s ease, color 0.12s ease, transform 0.12s ease; }
 .flowMenu button:hover { background: #1a7f37; color: #fff; }
+.flowMenu button:active { transform: scale(0.97); }
 #flowControls { display: flex; gap: 8px; align-items: center; padding: 4px 8px; }
 #flowControls input { flex: 1; }
