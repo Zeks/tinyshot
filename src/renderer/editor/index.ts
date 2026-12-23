@@ -289,15 +289,62 @@ stage.on('click tap', (e: Konva.KonvaEventObject<MouseEvent>) => {
   if (e.target === stage) { tr.nodes([]); layer.batchDraw(); }
 });
 
+const shapeMain = $('shapeMain');
+const shapeGroup = shapeMain.closest('.split') as HTMLElement;
+const shapeChevron = $('shapeChevron');
+const shapeIcons: Record<'rect' | 'ellipse', string> = {
+  rect: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="6" width="16" height="12" fill="none" stroke="currentColor" stroke-width="2"/></svg>',
+  ellipse: '<svg viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="12" cy="12" rx="8" ry="6" fill="none" stroke="currentColor" stroke-width="2"/></svg>',
+};
+const shapeTitles: Record<'rect' | 'ellipse', string> = { rect: 'Rectangle (R)', ellipse: 'Ellipse (O)' };
+let lastShape: 'rect' | 'ellipse' = 'rect';
+
 function setTool(t: Tool): void {
   tool = t;
-  document.querySelectorAll<HTMLButtonElement>('#toolbar [data-tool]').forEach((b) => b.classList.toggle('active', b.dataset.tool === t));
+  if (t === 'rect' || t === 'ellipse') {
+    lastShape = t;
+    shapeMain.innerHTML = shapeIcons[t];
+    shapeMain.title = shapeTitles[t];
+    shapeMain.dataset.tool = t;
+  }
+  document.querySelectorAll<HTMLButtonElement>('#toolbar [data-tool]').forEach((b) => {
+    const on = b.dataset.tool === t;
+    b.classList.toggle('active', on);
+    if (b.hasAttribute('aria-pressed')) b.setAttribute('aria-pressed', String(on));
+  });
 }
-document.querySelectorAll<HTMLButtonElement>('#toolbar [data-tool]').forEach((b) =>
-  b.addEventListener('click', () => setTool(b.dataset.tool as Tool)),
-);
-$('shapeBtn').addEventListener('click', () => setTool(($('shapeSelect') as HTMLSelectElement).value as Tool));
-$('arrowBtn').addEventListener('click', () => setTool('arrow'));
+document.querySelectorAll<HTMLButtonElement>('#toolbar [data-tool]').forEach((b) => {
+  if (b.id === 'shapeMain') return; // split-button main has its own handler (last shape)
+  b.addEventListener('click', () => { setTool(b.dataset.tool as Tool); closeShapeMenu(); });
+});
+// Split button: main area re-activates the last shape; chevron opens the menu.
+shapeMain.addEventListener('click', () => setTool(lastShape));
+function closeShapeMenu(): void {
+  shapeGroup.classList.remove('open');
+  shapeChevron.setAttribute('aria-expanded', 'false');
+}
+shapeChevron.addEventListener('click', (e) => {
+  e.stopPropagation();
+  const open = shapeGroup.classList.toggle('open');
+  shapeChevron.setAttribute('aria-expanded', String(open));
+});
+document.addEventListener('click', (e) => { if (!shapeGroup.contains(e.target as Node)) closeShapeMenu(); });
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeShapeMenu(); });
+// Single-key tool shortcuts (ignored while typing).
+const toolKeys: Record<string, Tool> = { v: 'select', r: 'rect', o: 'ellipse', a: 'arrow', b: 'blur', t: 'text', e: 'erase' };
+window.addEventListener('keydown', (e) => {
+  if ((e.target as HTMLElement).tagName === 'INPUT' || (e.target as HTMLElement).tagName === 'TEXTAREA') return;
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  const t = toolKeys[e.key.toLowerCase()];
+  if (t) setTool(t);
+});
+// Colour swatch + stroke width readout.
+const swatchBar = document.querySelector<HTMLElement>('.swatchBar');
+($('color') as HTMLInputElement).addEventListener('input', (e) => { if (swatchBar) swatchBar.style.background = (e.target as HTMLInputElement).value; });
+const widthInput = $('width') as HTMLInputElement;
+const widthValue = $('widthValue') as HTMLOutputElement;
+widthInput.addEventListener('input', () => { widthValue.textContent = `${widthInput.value}px`; });
+$('saveBtn').addEventListener('click', () => void saveCurrent());
 
 function exportDataUrl(): string {
   const dataUrl = stage.toDataURL({ x: 0, y: 0, width: stage.width(), height: stage.height(), pixelRatio: 1 });

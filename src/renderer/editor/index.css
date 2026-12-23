@@ -1,15 +1,49 @@
 * { box-sizing: border-box; margin: 0; padding: 0; }
 html, body { height: 100%; font-family: system-ui, sans-serif; }
 body { display: flex; flex-direction: column; overflow: hidden; }
-#toolbar { display: flex; gap: 8px; align-items: center; padding: 8px; border-bottom: 1px solid #ccc; flex-wrap: wrap; }
-#toolbar button.active { background: #1a7f37; color: #fff; }
+
+/* ---- Toolbar: grouped icon buttons, dividers, pop-up menu, active state ---- */
+#toolbar { display: flex; gap: 4px; align-items: center; padding: 6px 8px; border-bottom: 1px solid #ccc; background: #f5f5f5; flex-wrap: nowrap; overflow-x: auto; }
+.toolGroup { display: flex; gap: 2px; align-items: center; position: relative; }
+.toolBtn { display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; padding: 0; border: 1px solid transparent; border-radius: 6px; background: transparent; color: #222; cursor: pointer; }
+.toolBtn svg { width: 20px; height: 20px; }
+.toolBtn:hover { background: #e3e3e3; }
+.toolBtn:focus-visible { outline: 2px solid #1a7f37; outline-offset: 1px; }
+.toolBtn.active { background: #1a7f37; color: #fff; }
+.toolBtn[aria-pressed="true"] { background: #1a7f37; color: #fff; }
+/* Split button: main area activates last shape, chevron opens the menu */
+.splitMain { border-top-right-radius: 0; border-bottom-right-radius: 0; }
+.splitChevron { width: 22px; border-top-left-radius: 0; border-bottom-left-radius: 0; }
+.splitChevron svg { width: 14px; height: 14px; }
+.menu { display: none; position: absolute; top: calc(100% + 4px); left: 0; z-index: 20; min-width: 180px; padding: 4px; background: #fff; border: 1px solid #ccc; border-radius: 8px; box-shadow: 0 4px 16px rgba(0, 0, 0, 0.18); }
+.split.open .menu { display: block; }
+.menu button { display: flex; align-items: center; gap: 10px; width: 100%; padding: 8px 10px; border: none; border-radius: 5px; background: transparent; font: inherit; font-size: 14px; text-align: left; cursor: pointer; }
+.menu button svg { width: 18px; height: 18px; flex: none; }
+.menu button:hover, .menu button:focus-visible { background: #e8f2ea; outline: none; }
+.menu button.active { background: #1a7f37; color: #fff; }
+.menu kbd { margin-left: auto; padding: 1px 6px; border: 1px solid #bbb; border-bottom-width: 2px; border-radius: 4px; background: #f5f5f5; font: 11px system-ui, sans-serif; color: #555; }
+.menu button.active kbd { border-color: #fff; background: transparent; color: #fff; }
+.divider { width: 1px; height: 28px; margin: 0 6px; background: #ccc; flex: none; }
+.styleGroup { gap: 10px; padding: 0 4px; }
+/* Colour: native picker rendered as a swatch with an underline bar */
+.swatch { position: relative; display: inline-flex; width: 36px; height: 36px; border-radius: 6px; overflow: hidden; cursor: pointer; border: 1px solid #bbb; background: #fff; }
+.swatch input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+.swatchBar { position: absolute; left: 4px; right: 4px; bottom: 4px; height: 8px; border-radius: 2px; background: #ff0000; pointer-events: none; }
+.widthControl { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; color: #444; }
+.widthControl input { width: 110px; }
+.widthControl output { min-width: 32px; font-size: 13px; color: #444; }
+.spacer { flex: 1; }
+#fileName { color: #555; font-size: 13px; white-space: nowrap; }
+.saveBtn { display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 14px; border: 1px solid #1a7f37; border-radius: 6px; background: #1a7f37; color: #fff; font: inherit; font-size: 14px; cursor: pointer; }
+.saveBtn svg { width: 18px; height: 18px; }
+.saveBtn:hover { background: #166b2e; }
+
 #canvasWrap { flex: 1; overflow: auto; background: #ddd; display: flex; align-items: flex-start; justify-content: center; padding: 16px; }
 #stageHolder { position: relative; }
+#stageHolder .textEdit { position: absolute; z-index: 10; font-family: Arial, sans-serif; line-height: 1; background: transparent; border: 1px dashed #1a7f37; outline: none; padding: 0; margin: 0; resize: none; overflow: hidden; caret-color: #1a7f37; }
 #flowWrap { border-top: 1px solid #ccc; display: flex; flex-direction: column; }
 #flow { display: flex; gap: 8px; overflow-x: auto; padding: 8px; }
 #flow img { border: 2px solid transparent; cursor: pointer; object-fit: contain; }
 #flow img.active { border-color: #1a7f37; }
 #flowControls { display: flex; gap: 8px; align-items: center; padding: 4px 8px; }
 #flowControls input { flex: 1; }
-#fileName { margin-left: auto; color: #555; }
-#stageHolder .textEdit { position: absolute; z-index: 10; font-family: Arial, sans-serif; line-height: 1; background: transparent; border: 1px dashed #1a7f37; outline: none; padding: 0; margin: 0; resize: none; overflow: hidden; caret-color: #1a7f37; }

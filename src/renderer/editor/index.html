@@ -5,25 +5,67 @@
     <link rel="stylesheet" href="index.css" />
   </head>
   <body>
-    <div id="toolbar">
-      <button data-tool="select" class="active">Select</button>
-      <label>Shapes
-        <select id="shapeSelect">
-          <option value="rect">Rectangle</option>
-          <option value="ellipse">Ellipse</option>
-        </select>
-      </label>
-      <button id="shapeBtn">Draw shape</button>
-      <label>Arrows
-        <select id="arrowSelect"><option value="arrow">Simple arrow</option></select>
-      </label>
-      <button id="arrowBtn">Draw arrow</button>
-      <button data-tool="blur">Blur area</button>
-      <button data-tool="text">Place text</button>
-      <button data-tool="erase">Erase area</button>
-      <input id="color" type="color" value="#ff0000" title="Stroke / text colour" />
-      <input id="width" type="range" min="1" max="20" value="4" title="Stroke width" />
+    <div id="toolbar" role="toolbar" aria-label="Editor tools">
+      <div class="toolGroup" role="group" aria-label="Selection">
+        <button class="toolBtn active" data-tool="select" title="Select / move (V)" aria-label="Select" aria-pressed="true">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3l14 8-6.5 1.5L9 19 5 3z" fill="currentColor" stroke="none"/></svg>
+        </button>
+      </div>
+
+      <div class="toolGroup split" role="group" aria-label="Shapes">
+        <button id="shapeMain" class="toolBtn splitMain" data-tool="rect" title="Rectangle (R)" aria-label="Shape tool">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="6" width="16" height="12" fill="none" stroke="currentColor" stroke-width="2"/></svg>
+        </button>
+        <button id="shapeChevron" class="toolBtn splitChevron" aria-label="Choose shape" aria-haspopup="menu" aria-expanded="false">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button>
+        <div id="shapeMenu" class="menu" role="menu">
+          <button role="menuitem" data-tool="rect">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="6" width="16" height="12" fill="none" stroke="currentColor" stroke-width="2"/></svg>
+            <span>Rectangle</span><kbd>R</kbd>
+          </button>
+          <button role="menuitem" data-tool="ellipse">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="12" cy="12" rx="8" ry="6" fill="none" stroke="currentColor" stroke-width="2"/></svg>
+            <span>Ellipse</span><kbd>O</kbd>
+          </button>
+        </div>
+      </div>
+
+      <div class="toolGroup" role="group" aria-label="Drawing">
+        <button class="toolBtn" data-tool="arrow" title="Simple arrow (A)" aria-label="Simple arrow" aria-pressed="false">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20L19 5M11 5h8v8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button>
+        <button class="toolBtn" data-tool="blur" title="Blur area (B)" aria-label="Blur area" aria-pressed="false">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"/><path d="M4 9h16M4 15h16M9 4v16M15 4v16" stroke="currentColor" stroke-width="1.5"/></svg>
+        </button>
+        <button class="toolBtn" data-tool="text" title="Place text (T)" aria-label="Place text" aria-pressed="false">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5h14M12 5v14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+        </button>
+        <button class="toolBtn" data-tool="erase" title="Erase area (E)" aria-label="Erase area" aria-pressed="false">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 20l-3-3L14 7l4 4-7 9H7zM14 7l3-3 4 4-3 3" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M4 21h16" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+        </button>
+      </div>
+
+      <div class="divider" aria-hidden="true"></div>
+
+      <div class="toolGroup styleGroup" role="group" aria-label="Style">
+        <label class="swatch" title="Colour">
+          <input id="color" type="color" value="#ff0000" aria-label="Stroke and text colour" />
+          <span class="swatchBar" aria-hidden="true"></span>
+        </label>
+        <label class="widthControl" title="Stroke width">
+          <span>Stroke</span>
+          <input id="width" type="range" min="1" max="20" value="4" aria-label="Stroke width" />
+          <output id="widthValue">4px</output>
+        </label>
+      </div>
+
+      <div class="spacer"></div>
       <span id="fileName"></span>
+      <button id="saveBtn" class="saveBtn" title="Save (Ctrl+S)">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h11l3 3v15H5V3z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M8 3v5h7V3M8 21v-7h8v7" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>
+        <span>Save</span>
+      </button>
     </div>
     <div id="canvasWrap"><div id="stageHolder"></div></div>
     <div id="flowWrap">
