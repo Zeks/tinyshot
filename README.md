@@ -58,7 +58,7 @@ no installation needed.
 
 ### Editor
 
-- Draw shapes (rectangle, ellipse), arrows, text, blur (pixelate), and erase
+- Draw shapes (rectangle, ellipse), arrows, text, blur (Gaussian), and erase
   (transparent) regions.
 - Every element can be dragged, resized, and deleted (`Delete`).
 - **Ctrl + mouse wheel** zooms around the cursor.

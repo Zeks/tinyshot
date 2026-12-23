@@ -65,9 +65,9 @@ Drag a rectangle; that area becomes PNG alpha (transparent). No brush in v1.
 
 ## Q9 — Blur meaning
 
-**Decision:** Pixelate / mosaic (Recommended)
+**Decision:** Gaussian blur (revised; originally pixelate/mosaic)
 
-Drag a rectangle; that area becomes a blocky mosaic. Strength = block size (default fixed for v1 unless noted otherwise).
+Drag a rectangle; that area becomes a Gaussian-blurred copy of the base image (radius 8px, canvas `filter: blur`).
 
 ## Q10 — Distribution
 
@@ -89,7 +89,7 @@ No installer, no auto-update in v1. Unzip and run; app starts in tray.
 | Q6 | Editor overwrites original PNG; close returns to tray |
 | Q7 | Separate Shapes (rect, ellipse) and Arrows (simple arrow) dropdowns |
 | Q8 | Erase = drag rectangle → transparent |
-| Q9 | Blur = drag rectangle → pixelate/mosaic |
+| Q9 | Blur = drag rectangle → Gaussian blur |
 | Q10 | Portable zip/exe only |
 
 ## Collage / Flow strip

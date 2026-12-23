@@ -15,7 +15,7 @@ interface Serialized {
   x: number; y: number; width: number; height: number;
   scaleX: number; scaleY: number;
   src?: string; text?: string; fontSize?: number; stroke?: string; strokeWidth?: number; fill?: string;
-  points?: number[]; blockSize?: number;
+  points?: number[]; blurRadius?: number;
 }
 
 const $ = <T extends HTMLElement>(id: string): T => document.getElementById(id) as T;
@@ -120,27 +120,27 @@ function checkerboard(): string {
   return c.toDataURL();
 }
 
-function pixelatePatch(region: Rect, blockSize = 10): string {
+/** Gaussian-blurred copy of the base image under `region` (canvas filter: blur). */
+function gaussianPatch(region: Rect, radius = 8): string {
   const base = layer.children.find((n) => kindOf(n) === 'base');
   if (!base || !baseImage) return '';
   const br = base.getClientRect({ relativeTo: stage });
   const sx = baseImage.naturalWidth / br.width;
   const sy = baseImage.naturalHeight / br.height;
-  const srcX = (region.x - br.x) * sx;
-  const srcY = (region.y - br.y) * sy;
-  const srcW = region.width * sx;
-  const srcH = region.height * sy;
-  const small = document.createElement('canvas');
-  small.width = Math.max(1, Math.round(srcW / blockSize));
-  small.height = Math.max(1, Math.round(srcH / blockSize));
-  const sctx = small.getContext('2d')!;
-  sctx.drawImage(baseImage, srcX, srcY, srcW, srcH, 0, 0, small.width, small.height);
+  // Sample with a bleed margin so the blur has real pixels to average at the edges.
+  const pad = radius * 2;
+  const sample = document.createElement('canvas');
+  sample.width = Math.max(1, Math.round((region.width + pad * 2) * sx));
+  sample.height = Math.max(1, Math.round((region.height + pad * 2) * sy));
+  const sctx = sample.getContext('2d')!;
+  sctx.drawImage(baseImage, (region.x - pad - br.x) * sx, (region.y - pad - br.y) * sy, sample.width, sample.height, 0, 0, sample.width, sample.height);
   const out = document.createElement('canvas');
   out.width = Math.max(1, Math.round(region.width));
   out.height = Math.max(1, Math.round(region.height));
   const octx = out.getContext('2d')!;
-  octx.imageSmoothingEnabled = false;
-  octx.drawImage(small, 0, 0, out.width, out.height);
+  octx.filter = `blur(${radius}px)`;
+  octx.drawImage(sample, -pad, -pad, out.width + pad * 2, out.height + pad * 2);
+  octx.filter = 'none';
   return out.toDataURL();
 }
 
@@ -161,7 +161,7 @@ function serialize(): Serialized[] {
         base.fill = n.fill() as string | undefined;
       }
       if (n instanceof KonvaGlobal.Arrow) base.points = n.points();
-      if (kindOf(n) === 'blur') base.blockSize = 10;
+      if (kindOf(n) === 'blur') base.blurRadius = 8;
       return base;
     });
 }
@@ -190,7 +190,7 @@ async function rebuild(s: Serialized): Promise<void> {
   } else if (s.kind === 'text') {
     node = new KonvaGlobal.Text({ x: s.x, y: s.y, width: s.width, text: s.text ?? '', fontSize: s.fontSize ?? 24, fill: s.fill ?? '#000', draggable: true });
   } else if (s.kind === 'blur') {
-    const src = s.src ?? pixelatePatch({ x: s.x, y: s.y, width: s.width, height: s.height }, s.blockSize);
+    const src = s.src ?? gaussianPatch({ x: s.x, y: s.y, width: s.width, height: s.height }, s.blurRadius);
     const img = await loadImage(src);
     node = new KonvaGlobal.Image({ image: img, x: s.x, y: s.y, width: s.width, height: s.height, draggable: true });
   } else if (s.kind === 'erase') {
@@ -224,7 +224,7 @@ function wire(node: Konva.Node): void {
   node.on('dragend transformend', () => {
     if (kindOf(node) === 'blur' && node instanceof KonvaGlobal.Image) {
       const r = node.getClientRect({ relativeTo: stage });
-      const patch = pixelatePatch({ x: r.x, y: r.y, width: r.width, height: r.height });
+      const patch = gaussianPatch({ x: r.x, y: r.y, width: r.width, height: r.height });
       if (patch) void loadImage(patch).then((img) => { node.image(img); layer.batchDraw(); });
     }
     fitCanvas();
@@ -241,8 +241,8 @@ function makeNode(kind: Kind, r: Rect): Konva.Node {
     void loadImage(checkerboard()).then((img) => { node.fillPatternImage(img); layer.batchDraw(); });
     return node;
   }
-  // blur: pixelated patch of the underlying base image
-  const patch = pixelatePatch(r);
+  // blur: Gaussian-blurred patch of the underlying base image
+  const patch = gaussianPatch(r);
   const img = new Image();
   img.src = patch;
   const node = new KonvaGlobal.Image({ image: img, x: r.x, y: r.y, width: r.width, height: r.height, draggable: true });
