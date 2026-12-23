@@ -42,50 +42,64 @@ function paint(): void {
   actions.style.top = `${ay}px`;
 }
 
-function onMove(e: MouseEvent): void {
-  if (resumeAnchor) {
-    current = normalizeRect(resumeAnchor.x, resumeAnchor.y, e.clientX, e.clientY);
+/** Mouse handling in virtual-screen coords; each window paints its own local slice. */
+function handleMouse(type: string, vx: number, vy: number, fromActions: boolean): void {
+  const x = vx - origin.x;
+  const y = vy - origin.y;
+  if (type === 'mousedown') {
+    if (fromActions) return;
+    actionsAnchor = null;
+    start = { x, y };
+    current = { x, y, width: 0, height: 0 };
     paint();
-    return;
-  }
-  if (start) {
-    current = normalizeRect(start.x, start.y, e.clientX, e.clientY);
-    paint();
+  } else if (type === 'mousemove') {
+    if (resumeAnchor) {
+      current = normalizeRect(resumeAnchor.x, resumeAnchor.y, x, y);
+      paint();
+    } else if (start) {
+      current = normalizeRect(start.x, start.y, x, y);
+      paint();
+    }
+  } else if (type === 'mouseup') {
+    if (resumeAnchor) {
+      resumeAnchor = null;
+      if (current && current.width >= 2 && current.height >= 2) {
+        actionsAnchor = { x, y };
+        paint();
+      }
+      return;
+    }
+    if (start) {
+      start = null;
+      if (!current || current.width < 2 || current.height < 2) {
+        current = null;
+        paint();
+      } else {
+        actionsAnchor = { x, y };
+        paint();
+      }
+    }
   }
 }
 
 window.addEventListener('mousedown', (e) => {
-  if ((e.target as HTMLElement).closest?.('#actions')) return;
-  actionsAnchor = null;
-  start = { x: e.clientX, y: e.clientY };
-  current = { x: e.clientX, y: e.clientY, width: 0, height: 0 };
-  paint();
+  const fromActions = Boolean((e.target as HTMLElement).closest?.('#actions'));
+  handleMouse('mousedown', e.clientX + origin.x, e.clientY + origin.y, fromActions);
+  window.tinyshot.overlayMouse('mousedown', e.clientX + origin.x, e.clientY + origin.y);
 });
-window.addEventListener('mousemove', onMove);
+window.addEventListener('mousemove', (e) => {
+  handleMouse('mousemove', e.clientX + origin.x, e.clientY + origin.y, false);
+  window.tinyshot.overlayMouse('mousemove', e.clientX + origin.x, e.clientY + origin.y);
+});
 window.addEventListener('mouseup', (e) => {
-  if (resumeAnchor) {
-    resumeAnchor = null;
-    if (current && current.width >= 2 && current.height >= 2) {
-      actionsAnchor = { x: e.clientX, y: e.clientY };
-      paint();
-    }
-    return;
-  }
-  if (start) {
-    start = null;
-    if (!current || current.width < 2 || current.height < 2) {
-      current = null;
-      paint();
-    } else {
-      actionsAnchor = { x: e.clientX, y: e.clientY };
-      paint();
-    }
-  }
+  handleMouse('mouseup', e.clientX + origin.x, e.clientY + origin.y, false);
+  window.tinyshot.overlayMouse('mouseup', e.clientX + origin.x, e.clientY + origin.y);
 });
+window.tinyshot.onOverlayMouse((msg) => handleMouse(msg.type, msg.x, msg.y, false));
 
 $('btn-ok').addEventListener('click', () => {
   if (current && current.width >= 2 && current.height >= 2) {
-    void window.tinyshot.capture({ rect: current, origin });
+    void window.tinyshot.capture({ rect: { ...current, x: current.x + origin.x, y: current.y + origin.y }, origin: { x: 0, y: 0 } });
   }
 });
 $('btn-redrag').addEventListener('click', () => {
@@ -101,6 +115,7 @@ window.addEventListener('keydown', (e) => {
 
 window.tinyshot.onOverlayInit((args) => {
   origin = args.origin;
+  (window as unknown as { __origin: { x: number; y: number } }).__origin = origin;
   paint();
 });
 paint();

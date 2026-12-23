@@ -21,6 +21,8 @@ export interface TinyshotApi {
   copyImage(dataUrl: string): Promise<void>;
   readClipboard(): Promise<string | null>;
   onOverlayInit(cb: (args: { origin: { x: number; y: number } }) => void): void;
+  overlayMouse(type: string, x: number, y: number): void;
+  onOverlayMouse(cb: (msg: { type: string; x: number; y: number }) => void): void;
   onEditorInit(cb: (args: { file: string }) => void): void;
 }
 

@@ -9,7 +9,7 @@ const isDev = !app.isPackaged;
 const renderer = (name: string): string => path.join(__dirname, '..', 'renderer', name, 'index.html');
 
 let tray: Tray | null = null;
-let overlayWin: BrowserWindow | null = null;
+const overlayWins = new Map<number, BrowserWindow>();
 let editorWin: BrowserWindow | null = null;
 let settingsWin: BrowserWindow | null = null;
 let settings: Settings = { ...DEFAULT_SETTINGS };
@@ -93,34 +93,30 @@ function openSettings(): void {
 }
 
 function showOverlay(): void {
-  if (overlayWin && !overlayWin.isDestroyed()) return;
-  // One window spanning the union of all displays, so a drag can cross monitors.
-  const displays = screen.getAllDisplays();
-  const x = Math.min(...displays.map((d) => d.bounds.x));
-  const y = Math.min(...displays.map((d) => d.bounds.y));
-  const right = Math.max(...displays.map((d) => d.bounds.x + d.bounds.width));
-  const bottom = Math.max(...displays.map((d) => d.bounds.y + d.bounds.height));
-  overlayWin = new BrowserWindow({
-    x,
-    y,
-    width: right - x,
-    height: bottom - y,
-    frame: false,
-    transparent: true,
-    alwaysOnTop: true,
-    skipTaskbar: true,
-    resizable: false,
-    movable: false,
-    focusable: true,
-    webPreferences: { preload: path.join(__dirname, '..', 'preload', 'index.js'), contextIsolation: true, nodeIntegration: false },
-  });
-  overlayWin.setAlwaysOnTop(true, 'screen-saver');
-  overlayWin.on('closed', () => (overlayWin = null));
-  void overlayWin.loadFile(renderer('overlay')).then(() => {
-    overlayWin?.webContents.send('overlay:init', { origin: { x, y } });
-  });
-  overlayWin.show();
-  overlayWin.focus();
+  if (overlayWins.size) return;
+  // One window per display (mixed sizes/DPI make a single spanning window unreliable).
+  // Mouse events are broadcast between windows in virtual-screen coordinates.
+  for (const display of screen.getAllDisplays()) {
+    const win = new BrowserWindow({
+      ...display.bounds,
+      frame: false,
+      transparent: true,
+      alwaysOnTop: true,
+      skipTaskbar: true,
+      resizable: false,
+      movable: false,
+      focusable: true,
+      webPreferences: { preload: path.join(__dirname, '..', 'preload', 'index.js'), contextIsolation: true, nodeIntegration: false },
+    });
+    win.setAlwaysOnTop(true, 'screen-saver');
+    win.on('closed', () => overlayWins.delete(display.id));
+    overlayWins.set(display.id, win);
+    void win.loadFile(renderer('overlay')).then(() => {
+      win.webContents.send('overlay:init', { origin: { x: display.bounds.x, y: display.bounds.y } });
+    });
+    win.show();
+  }
+  overlayWins.get(screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).id)?.focus();
 }
 
 async function displaySource(display: Electron.Display) {
@@ -248,11 +244,14 @@ function registerIpc(): void {
   });
   ipcMain.handle('overlay:capture', async (_e, args: { rect: Rect; origin: { x: number; y: number } }) => {
     const { file, displayId } = await captureAndSave({ x: args.rect.x + args.origin.x, y: args.rect.y + args.origin.y, width: args.rect.width, height: args.rect.height });
-    overlayWin?.close();
+    overlayWins.forEach((w) => w.close());
     openEditor(file, displayId);
     return file;
   });
-  ipcMain.handle('overlay:close', () => overlayWin?.close());
+  ipcMain.handle('overlay:close', () => overlayWins.forEach((w) => w.close()));
+  ipcMain.on('overlay:mouse', (e, msg: { type: string; x: number; y: number }) => {
+    overlayWins.forEach((w) => { if (w.webContents.id !== e.sender.id) w.webContents.send('overlay:mouse', msg); });
+  });
   ipcMain.handle('editor:listRecent', (_e, limit: number) => listRecent(typeof limit === 'number' ? limit : 100));
   const readDataUrl = (file: string): string => `data:image/png;base64,${fs.readFileSync(file).toString('base64')}`;
   ipcMain.handle('editor:readImage', (_e, file: string) => readDataUrl(file));

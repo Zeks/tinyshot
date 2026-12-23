@@ -22,6 +22,8 @@ export interface TinyshotApi {
   copyImage(dataUrl: string): Promise<void>;
   readClipboard(): Promise<string | null>;
   onOverlayInit(cb: (args: { origin: { x: number; y: number } }) => void): void;
+  overlayMouse(type: string, x: number, y: number): void;
+  onOverlayMouse(cb: (msg: { type: string; x: number; y: number }) => void): void;
   onEditorInit(cb: (args: { file: string }) => void): void;
 }
 
@@ -45,6 +47,8 @@ const api: TinyshotApi = {
   copyImage: (dataUrl) => ipcRenderer.invoke('editor:copy', dataUrl),
   readClipboard: () => ipcRenderer.invoke('editor:readClipboard'),
   onOverlayInit: (cb) => ipcRenderer.on('overlay:init', (_e, args) => cb(args)),
+  overlayMouse: (type, x, y) => ipcRenderer.send('overlay:mouse', { type, x, y }),
+  onOverlayMouse: (cb) => ipcRenderer.on('overlay:mouse', (_e, msg) => cb(msg)),
   onEditorInit: (cb) => ipcRenderer.on('editor:init', (_e, args) => cb(args)),
 };
 
