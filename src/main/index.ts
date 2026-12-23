@@ -1,4 +1,4 @@
-import { app, BrowserWindow, desktopCapturer, dialog, globalShortcut, ipcMain, Menu, nativeImage, screen, Tray } from 'electron';
+import { app, BrowserWindow, clipboard, desktopCapturer, dialog, globalShortcut, ipcMain, Menu, nativeImage, screen, Tray } from 'electron';
 import fs from 'node:fs';
 import path from 'node:path';
 import { buildScreenshotPath } from '../shared/naming';
@@ -199,6 +199,7 @@ function registerIpc(): void {
     fs.writeFileSync(args.file, Buffer.from(base64, 'base64'));
   });
   ipcMain.handle('editor:currentFile', () => currentEditorFile);
+  ipcMain.handle('editor:copy', (_e, dataUrl: string) => clipboard.writeImage(nativeImage.createFromDataURL(dataUrl)));
 }
 
 app.whenReady().then(() => {

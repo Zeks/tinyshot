@@ -11,6 +11,7 @@ export interface TinyshotApi {
   listRecent(limit: number): Promise<string[]>;
   readImage(file: string): Promise<string>;
   saveEditor(args: { file: string; dataUrl: string }): Promise<void>;
+  copyImage(dataUrl: string): Promise<void>;
   onOverlayInit(cb: (args: { scaleFactor: number; displayId: number }) => void): void;
   onEditorInit(cb: (args: { file: string }) => void): void;
 }
@@ -24,6 +25,7 @@ const api: TinyshotApi = {
   listRecent: (limit) => ipcRenderer.invoke('editor:listRecent', limit),
   readImage: (file) => ipcRenderer.invoke('editor:readImage', file),
   saveEditor: (args) => ipcRenderer.invoke('editor:save', args),
+  copyImage: (dataUrl) => ipcRenderer.invoke('editor:copy', dataUrl),
   onOverlayInit: (cb) => ipcRenderer.on('overlay:init', (_e, args) => cb(args)),
   onEditorInit: (cb) => ipcRenderer.on('editor:init', (_e, args) => cb(args)),
 };

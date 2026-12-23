@@ -436,6 +436,7 @@ window.addEventListener('keydown', (e) => {
     fitCanvas();
   } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'c') {
     clipboardDataUrl = exportDataUrl();
+    void window.tinyshot.copyImage(clipboardDataUrl);
   } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'v' && clipboardDataUrl) {
     const p = pointerPos();
     void loadImage(clipboardDataUrl).then((img) => {
