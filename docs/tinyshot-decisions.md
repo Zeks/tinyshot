@@ -167,6 +167,13 @@ Drag to move; corner handles resize keeping aspect; Delete removes the selected 
 - Tested at birth: every feature lands with tests (unit for pure logic, integration/e2e for capture/overlay/editor flows) — a feature without a test is not done.
 - Regression avoidance: tests run on every commit; a fix lands with a failing-then-passing regression test; CI gate before merge.
 
+## Q19 — Performance optimality, unless complexity explodes
+
+**Decision (verbatim):**
+> when it doesn't lead to explosive complexity growth optimality of perfomance needs to be achieved
+
+**Implication:** Prefer the performant approach when it costs little; accept the simpler/slower one when optimizing would blow up complexity. No premature optimization — but don't leave obvious wins (e.g. re-rendering the whole stage on each mousemove, re-scanning the screenshots folder on every flow refresh) on the table either.
+
 ## Still assumed (not yet asked)
 
 - `hhmmss` = 24-hour local time; default target folder = `Pictures/Screenshots` (to confirm)
