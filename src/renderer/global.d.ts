@@ -14,6 +14,7 @@ export interface TinyshotApi {
   saveEditor(args: { file: string; dataUrl: string }): Promise<void>;
   saveAs(args: { file: string; dataUrl: string }): Promise<string | null>;
   deleteCanvas(file: string): Promise<void>;
+  scrap(file: string): Promise<void>;
   hasStash(file: string): Promise<boolean>;
   stashCanvas(args: { file: string; json: string }): Promise<void>;
   readStash(file: string): Promise<string | null>;

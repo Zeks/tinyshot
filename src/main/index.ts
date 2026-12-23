@@ -1,7 +1,7 @@
 import { app, BrowserWindow, ClipboardItem, clipboard, desktopCapturer, dialog, globalShortcut, ipcMain, Menu, nativeImage, screen, shell, Tray } from 'electron';
 import fs from 'node:fs';
 import path from 'node:path';
-import { buildScreenshotPath, canvasPathFor, tempPathFor, tempRoot } from '../shared/naming';
+import { buildScreenshotPath, canvasPathFor, scrapPathFor, tempPathFor, tempRoot } from '../shared/naming';
 import { DEFAULT_SETTINGS, parseSettings, type Settings } from '../shared/settings';
 import type { Rect } from '../shared/geometry';
 
@@ -281,6 +281,23 @@ function registerIpc(): void {
   });
   ipcMain.handle('editor:deleteCanvas', (_e, file: string) => {
     fs.rmSync(canvasPathFor(file), { force: true });
+  });
+  ipcMain.handle('editor:scrap', (_e, file: string) => {
+    const move = (src: string, kind: 'screenshot' | 'canvas'): void => {
+      if (!fs.existsSync(src)) return;
+      let dest = scrapPathFor(file, kind);
+      if (fs.existsSync(dest)) {
+        const base = dest.replace(/\.png$/i, '');
+        let n = 1;
+        while (fs.existsSync(`${base}-${n}.png`)) n++;
+        dest = `${base}-${n}.png`;
+      }
+      fs.mkdirSync(path.dirname(dest), { recursive: true });
+      fs.renameSync(src, dest);
+    };
+    move(file, 'screenshot');
+    move(canvasPathFor(file), 'canvas');
+    fs.rmSync(tempPathFor(file), { force: true });
   });
   ipcMain.handle('editor:hasStash', (_e, file: string) => fs.existsSync(tempPathFor(file)));
   ipcMain.handle('editor:stash', (_e, args: { file: string; json: string }) => {

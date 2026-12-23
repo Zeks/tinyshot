@@ -48,3 +48,13 @@ export function tempPathFor(file: string): string {
 export function tempRoot(targetFolder: string): string {
   return path.join(targetFolder, 'temp');
 }
+
+/** scrap/screenshots|canvases/YYYYMMDD/<name> — deleted screenshot + its canvas. */
+export function scrapPathFor(file: string, kind: 'screenshot' | 'canvas'): string {
+  const { targetFolder, dateFolder, stem } = parseScreenshotPath(file);
+  const name = kind === 'canvas' ? `${stem}_canvas.png` : `${stem}.png`;
+  const sub = kind === 'canvas' ? 'canvases' : 'screenshots';
+  return dateFolder
+    ? path.join(targetFolder, 'scrap', sub, dateFolder, name)
+    : path.join(targetFolder, 'scrap', sub, name);
+}

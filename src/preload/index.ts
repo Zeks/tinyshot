@@ -15,6 +15,7 @@ export interface TinyshotApi {
   saveEditor(args: { file: string; dataUrl: string }): Promise<void>;
   saveAs(args: { file: string; dataUrl: string }): Promise<string | null>;
   deleteCanvas(file: string): Promise<void>;
+  scrap(file: string): Promise<void>;
   hasStash(file: string): Promise<boolean>;
   stashCanvas(args: { file: string; json: string }): Promise<void>;
   readStash(file: string): Promise<string | null>;
@@ -40,6 +41,7 @@ const api: TinyshotApi = {
   saveEditor: (args) => ipcRenderer.invoke('editor:save', args),
   saveAs: (args) => ipcRenderer.invoke('editor:saveAs', args),
   deleteCanvas: (file) => ipcRenderer.invoke('editor:deleteCanvas', file),
+  scrap: (file) => ipcRenderer.invoke('editor:scrap', file),
   hasStash: (file) => ipcRenderer.invoke('editor:hasStash', file),
   stashCanvas: (args) => ipcRenderer.invoke('editor:stash', args),
   readStash: (file) => ipcRenderer.invoke('editor:readStash', file),

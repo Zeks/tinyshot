@@ -616,6 +616,18 @@ async function restoreStashed(file: string): Promise<void> {
   await refreshFlow();
 }
 
+/** Move the screenshot and its canvas to scrap/; if it was open, show the next one. */
+async function deleteToScrap(file: string): Promise<void> {
+  await window.tinyshot.scrap(file);
+  stateByFile.delete(file);
+  if (file === currentFile) {
+    const remaining = await window.tinyshot.listRecent(100);
+    if (remaining.length) await openFile(remaining[0]);
+    else { layer.removeChildren(); tr.nodes([]); fitCanvas(); }
+  }
+  await refreshFlow();
+}
+
 let flowMenu: HTMLDivElement | null = null;
 function closeFlowMenu(): void {
   flowMenu?.remove();
@@ -627,14 +639,16 @@ async function showFlowMenu(file: string, x: number, y: number): Promise<void> {
   menu.className = 'flowMenu';
   menu.style.left = `${x}px`;
   menu.style.top = `${y}px`;
-  const add = (label: string, fn: () => Promise<void>): void => {
+  const add = (label: string, fn: () => Promise<void>, danger = false): void => {
     const b = document.createElement('button');
     b.textContent = label;
+    if (danger) b.className = 'danger';
     b.addEventListener('click', () => { closeFlowMenu(); void fn(); });
     menu.appendChild(b);
   };
   if (await window.tinyshot.hasStash(file)) add('Restore canvas', () => restoreStashed(file));
   add('Revert to original', () => revertToOriginal(file));
+  add('Delete…', () => deleteToScrap(file), true);
   document.body.appendChild(menu);
   flowMenu = menu;
 }
