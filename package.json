@@ -1,10 +1,10 @@
-{
+﻿{
   "name": "tinyshot",
   "version": "0.1.0",
   "description": "Personal screenshotter: tray, global hotkey, region capture, canvas editor",
   "main": "dist/main/index.js",
   "scripts": {
-    "build": "tsc -p tsconfig.json && tsc -p tsconfig.renderer.json && node scripts/copy-assets.mjs",
+    "build": "node scripts/copy-shared.mjs && tsc -p tsconfig.json && tsc -p tsconfig.renderer.json && node scripts/copy-assets.mjs",
     "start": "npm run build && electron .",
     "test": "vitest run",
     "test:e2e": "node tests/e2e/run.mjs",

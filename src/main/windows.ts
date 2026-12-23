@@ -1,0 +1,125 @@
+import { app, BrowserWindow, Menu, Tray, ipcMain, nativeImage, screen, shell } from 'electron';
+import fs from 'node:fs';
+import path from 'node:path';
+import { preloadPath, renderer, type AppState } from './state.js';
+import { listRecent } from './capture.js';
+
+export function trayIcon(): Electron.NativeImage {
+  const png = fs.existsSync(path.join(__dirname, '..', '..', 'build', 'icon.png'))
+    ? nativeImage.createFromPath(path.join(__dirname, '..', '..', 'build', 'icon.png'))
+    : nativeImage.createFromDataURL(
+        'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8Xw8AAwMCAO+ip1sAAAAASUVORK5CYII=',
+      );
+  return png.resize({ width: 16, height: 16 });
+}
+
+export function createTray(state: AppState, openEditor: (file: string, displayId?: number) => void): void {
+  state.tray = new Tray(trayIcon());
+  state.tray.setToolTip('TinyShot');
+  state.tray.setContextMenu(
+    Menu.buildFromTemplate([
+      {
+        label: 'Open Editor',
+        click: () => {
+          const file = state.currentEditorFile || listRecent(state, 1)[0];
+          if (file) openEditor(file);
+        },
+      },
+      {
+        label: 'Open Screenshots Folder',
+        click: () => {
+          const dir = path.join(state.settings.targetFolder, 'screenshots');
+          fs.mkdirSync(dir, { recursive: true });
+          void shell.openPath(dir);
+        },
+      },
+      { type: 'separator' },
+      { label: 'Settings', click: () => openSettings(state) },
+      { type: 'separator' },
+      { label: 'Quit', click: () => app.quit() },
+    ]),
+  );
+}
+
+export function openSettings(state: AppState): void {
+  if (state.settingsWin && !state.settingsWin.isDestroyed()) {
+    state.settingsWin.show();
+    state.settingsWin.focus();
+    return;
+  }
+  state.settingsWin = new BrowserWindow({
+    width: 480,
+    height: 360,
+    title: 'TinyShot Settings',
+    webPreferences: { preload: preloadPath(), contextIsolation: true, nodeIntegration: false },
+  });
+  state.settingsWin.on('closed', () => (state.settingsWin = null));
+  void state.settingsWin.loadFile(renderer('settings'));
+}
+
+export function showOverlay(state: AppState): void {
+  if (state.overlayWins.size) return;
+  // One window per display (mixed sizes/DPI make a single spanning window unreliable).
+  // Mouse events are broadcast between windows in virtual-screen coordinates.
+  for (const display of screen.getAllDisplays()) {
+    const win = new BrowserWindow({
+      ...display.bounds,
+      frame: false,
+      transparent: true,
+      alwaysOnTop: true,
+      skipTaskbar: true,
+      resizable: false,
+      movable: false,
+      focusable: true,
+      webPreferences: { preload: preloadPath(), contextIsolation: true, nodeIntegration: false },
+    });
+    win.setAlwaysOnTop(true, 'screen-saver');
+    win.on('closed', () => state.overlayWins.delete(display.id));
+    state.overlayWins.set(display.id, win);
+    void win.loadFile(renderer('overlay')).then(() => {
+      win.webContents.send('overlay:init', { origin: { x: display.bounds.x, y: display.bounds.y } });
+    });
+    win.show();
+  }
+  state.overlayWins.get(screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).id)?.focus();
+}
+
+export function openEditor(state: AppState, file: string, displayId?: number): void {
+  state.currentEditorFile = file;
+  const width = 1100;
+  const height = 800;
+  // Open on the display the screenshot was taken on, not the primary/last-used one.
+  const display = screen.getAllDisplays().find((d) => d.id === displayId) ?? screen.getPrimaryDisplay();
+  const x = Math.max(display.bounds.x, display.bounds.x + Math.floor((display.bounds.width - width) / 2));
+  const y = Math.max(display.bounds.y, display.bounds.y + Math.floor((display.bounds.height - height) / 2));
+  if (state.editorWin && !state.editorWin.isDestroyed()) {
+    state.editorWin.setBounds({ x, y, width, height });
+    state.editorWin.show();
+    state.editorWin.focus();
+    state.editorWin.webContents.send('editor:init', { file });
+    return;
+  }
+  state.editorWin = new BrowserWindow({
+    x,
+    y,
+    width,
+    height,
+    title: 'TinyShot Editor',
+    webPreferences: { preload: preloadPath(), contextIsolation: true, nodeIntegration: false },
+  });
+  state.editorWin.on('closed', () => (state.editorWin = null));
+  // Flush the queued save before the window really closes: ask the renderer,
+  // wait for its ack, then close (3s safety net if the renderer is gone).
+  let flushing = false;
+  state.editorWin.on('close', (e) => {
+    if (flushing) return;
+    flushing = true;
+    e.preventDefault();
+    let done = false;
+    const finish = (): void => { if (done) return; done = true; state.editorWin?.close(); };
+    ipcMain.once('editor:flushed', finish);
+    setTimeout(finish, 3000);
+    state.editorWin?.webContents.send('editor:flush');
+  });
+  void state.editorWin.loadFile(renderer('editor')).then(() => state.editorWin?.webContents.send('editor:init', { file }));
+}

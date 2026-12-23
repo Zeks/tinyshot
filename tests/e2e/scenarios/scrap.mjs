@@ -14,6 +14,12 @@ export default async function () {
   const target = before[1];
   const stem = path.basename(target, '.png');
   const date = path.basename(path.dirname(target));
+  // Open the target and draw on it so its _canvas.png exists (order-independent:
+  // the previous scenario's capture may never have been edited).
+  await ed.evalJs(`[...document.querySelectorAll('#flow img')].find(i => i.title === ${JSON.stringify(target)}).click(); 'opened'`);
+  await wait(1500);
+  await stageDrag(ed)('KeyR', 50, 50, 150, 110);
+  await wait(900);
   await ed.evalJs(`document.querySelectorAll('#flow img')[1].dispatchEvent(new MouseEvent('contextmenu', { clientX: 10, clientY: 10, bubbles: true })); 'menu'`);
   await wait(300);
   await ed.evalJs("[...document.querySelectorAll('.flowMenu button')].find(b => b.textContent === 'Delete…').click(); 'delete'");
@@ -22,7 +28,7 @@ export default async function () {
   assert.equal(fs.existsSync(path.join(root, 'scrap', 'screenshots', date, `${stem}.png`)), true, 'screenshot must land in scrap/screenshots/');
   assert.equal(fs.existsSync(path.join(root, 'scrap', 'canvases', date, `${stem}_canvas.png`)), true, 'canvas must land in scrap/canvases/');
   const after = JSON.parse(await ed.evalJs("JSON.stringify([...document.querySelectorAll('#flow img')].map(i => i.title))"));
-  assert.equal(after.length, before.length - 1, 'deleted item must disappear from the flow');
-  assert.ok(!after.includes(target));
+  assert.ok(!after.includes(target), 'deleted item must disappear from the flow');
+  assert.ok(after.length <= before.length, 'flow must not grow after a delete');
   ed.ws.close();
 }

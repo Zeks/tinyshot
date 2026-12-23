@@ -1,0 +1,119 @@
+import type Konva from 'konva';
+import type { Settings } from '../shared/settings.js';
+import type { Rect } from '../shared/geometry.js';
+import { UndoStack } from '../shared/undoStack.js';
+import type { ImageRef, Kind, Serialized, Tool } from './types.js';
+
+/** Konva ships UMD only; loaded via <script src="konva.js"> before this module. */
+export const KonvaGlobal = (window as unknown as { Konva: typeof Konva }).Konva;
+
+export interface EditorState {
+  tool: Tool;
+  currentFile: string;
+  baseImage: HTMLImageElement | null;
+  settings: Settings | null;
+  stateByFile: Map<string, Serialized[]>;
+  clipboardMem: { dataUrl: string; payload?: string } | null;
+  dragStart: { x: number; y: number } | null;
+  preview: Konva.Node | null;
+  suppressClick: boolean;
+  openGeneration: number;
+  saveQueue: Promise<void>;
+  autoSaveTimer: ReturnType<typeof setTimeout> | null;
+  selStart: { x: number; y: number } | null;
+  selPreview: Konva.Node | null;
+  lastShape: 'rect' | 'ellipse';
+}
+
+export interface Hooks {
+  serialize(): Serialized[];
+  serializeNodes(nodes: Konva.Node[]): Serialized[];
+  restore(items: Serialized[], isStale?: () => boolean): Promise<void>;
+  rebuild(s: Serialized, isStale?: () => boolean): Promise<Konva.Node | null>;
+  wire(node: Konva.Node): void;
+  makeNode(kind: Kind, r: Rect): Konva.Node;
+  startTextEdit(r: Rect): void;
+  startDraw(p: { x: number; y: number }): void;
+  updateDraw(p: { x: number; y: number }): void;
+  finishDraw(end: { x: number; y: number }): void;
+  unzoom(p: { x: number; y: number }): { x: number; y: number };
+  zoom(p: { x: number; y: number }): { x: number; y: number };
+  pointerPos(): { x: number; y: number };
+  containerCoords(e: MouseEvent): { x: number; y: number };
+  stageCoords(e: MouseEvent): { x: number; y: number };
+  fitCanvas(): void;
+  ensureStageContains(p: { x: number; y: number }, shift: boolean): { x: number; y: number };
+  applyZoom(scale: number, x: number, y: number): void;
+  fitZoom(): void;
+  actualSize(): void;
+  exportDataUrl(): string;
+  pushUndo(): void;
+  undo(): Promise<void>;
+  redo(): Promise<void>;
+  refreshUndoButtons(): void;
+  setTool(t: Tool): void;
+  scheduleAutoSave(): void;
+  saveCurrent(): Promise<void>;
+  saveAs(): Promise<void>;
+  loadBaseImage(dataUrl: string, isStale?: () => boolean, refFile?: string): Promise<void>;
+  openFile(file: string): Promise<void>;
+  revertToOriginal(file: string): Promise<void>;
+  restoreStashed(file: string): Promise<void>;
+  deleteToScrap(file: string): Promise<void>;
+  markActive(file: string): void;
+  refreshFlow(): Promise<void>;
+  showFlowMenu(file: string, x: number, y: number): Promise<void>;
+  parsePayload(json: string): Serialized[] | null;
+  appendItems(items: Serialized[], anchor: { x: number; y: number }): Promise<void>;
+  copySelection(): void;
+  pasteAtPointer(shiftKey: boolean): void;
+}
+
+export interface EditorContext {
+  stage: Konva.Stage;
+  layer: Konva.Layer;
+  tr: Konva.Transformer;
+  holder: HTMLDivElement;
+  wrap: HTMLElement;
+  flowEl: HTMLElement;
+  state: EditorState;
+  undoStack: UndoStack<Serialized[]>;
+  hooks: Hooks;
+}
+
+export function createContext(): EditorContext {
+  const holder = document.getElementById('stageHolder') as HTMLDivElement;
+  const stage = new KonvaGlobal.Stage({ container: holder, width: 800, height: 600 });
+  (window as unknown as { tinyshotStage?: Konva.Stage }).tinyshotStage = stage;
+  const layer = new KonvaGlobal.Layer();
+  stage.add(layer);
+  const tr = new KonvaGlobal.Transformer({
+    enabledAnchors: ['top-left', 'top-right', 'bottom-left', 'bottom-right'],
+    rotateEnabled: false,
+  });
+  layer.add(tr);
+  return {
+    stage, layer, tr, holder,
+    wrap: document.getElementById('canvasWrap') as HTMLElement,
+    flowEl: document.getElementById('flow') as HTMLElement,
+    state: {
+      tool: 'select', currentFile: '', baseImage: null, settings: null,
+      stateByFile: new Map(), clipboardMem: null,
+      dragStart: null, preview: null, suppressClick: false, openGeneration: 0,
+      saveQueue: Promise.resolve(), autoSaveTimer: null,
+      selStart: null, selPreview: null, lastShape: 'rect',
+    },
+    undoStack: new UndoStack<Serialized[]>(100),
+    hooks: {} as Hooks,
+  };
+}
+
+export const $ = <T extends HTMLElement>(id: string): T => document.getElementById(id) as T;
+
+export function color(): string {
+  return ($('color') as HTMLInputElement).value;
+}
+export function strokeWidth(): number {
+  return Number(($('width') as HTMLInputElement).value);
+}
+export type { ImageRef };

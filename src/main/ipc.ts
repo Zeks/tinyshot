@@ -1,0 +1,175 @@
+import { ClipboardItem, clipboard, dialog, ipcMain } from 'electron';
+import fs from 'node:fs';
+import path from 'node:path';
+import type { Rect } from '../shared/geometry';
+import { canvasPathFor, refCandidates, scenePathFor, scrapPathFor, tempPathFor } from '../shared/naming';
+import type { Settings } from '../shared/settings';
+import { extractChunk, injectChunk } from './pngChunk';
+import { captureAndSave, listRecent } from './capture';
+import { registerHotkey, saveSettings, writeAtomic, type AppState } from './state';
+
+export interface IpcDeps {
+  openEditor: (file: string, displayId?: number) => void;
+  showOverlay: () => void;
+}
+
+function registerSettingsIpc(state: AppState, deps: IpcDeps): void {
+  ipcMain.handle('settings:get', () => state.settings);
+  ipcMain.handle('settings:save', (_e, next: Settings) => {
+    saveSettings(state, next);
+    registerHotkey(state, deps.showOverlay);
+    return state.settings;
+  });
+  ipcMain.handle('settings:pickFolder', async () => {
+    const res = await dialog.showOpenDialog({ properties: ['openDirectory', 'createDirectory'] });
+    return res.canceled ? null : res.filePaths[0];
+  });
+}
+
+function registerOverlayIpc(state: AppState, deps: IpcDeps): void {
+  ipcMain.handle('overlay:capture', async (_e, args: { rect: Rect; origin: { x: number; y: number } }) => {
+    try {
+      const { file, displayId } = await captureAndSave(state, { x: args.rect.x + args.origin.x, y: args.rect.y + args.origin.y, width: args.rect.width, height: args.rect.height });
+      deps.openEditor(file, displayId);
+      return file;
+    } catch (err) {
+      console.error('capture failed', err);
+      return null;
+    } finally {
+      // Always close: a failed capture must not leave the hotkey dead.
+      state.overlayWins.forEach((w) => w.close());
+    }
+  });
+  ipcMain.handle('overlay:close', () => state.overlayWins.forEach((w) => w.close()));
+  ipcMain.on('editor:close', () => state.editorWin?.close());
+  ipcMain.on('overlay:mouse', (e, msg: { type: string; x: number; y: number }) => {
+    state.overlayWins.forEach((w) => { if (w.webContents.id !== e.sender.id) w.webContents.send('overlay:mouse', msg); });
+  });
+}
+
+function registerEditorIpc(state: AppState): void {
+  ipcMain.handle('editor:listRecent', (_e, limit: number) => listRecent(state, typeof limit === 'number' ? limit : 100));
+  const readDataUrl = (file: string): string => `data:image/png;base64,${fs.readFileSync(file).toString('base64')}`;
+  ipcMain.handle('editor:readImage', (_e, file: string) => readDataUrl(file));
+  // Load the edited canvas if one exists, else the pristine original.
+  ipcMain.handle('editor:loadBase', (_e, file: string) => {
+    const canvas = canvasPathFor(file);
+    return fs.existsSync(canvas) ? readDataUrl(canvas) : readDataUrl(file);
+  });
+  ipcMain.handle('editor:readOriginal', (_e, file: string) => readDataUrl(file));
+  ipcMain.handle('editor:hasCanvas', (_e, file: string) => fs.existsSync(canvasPathFor(file)));
+  // Resolve a `{stem, dateFolder}` image reference: live screenshot first,
+  // then the scrapheap (including dedup-renamed `<stem>-N.png` copies).
+  ipcMain.handle('editor:resolveRef', (_e, ref: { stem: string; dateFolder: string }) => {
+    if (!/^[\w-]+$/.test(ref.stem) || (ref.dateFolder && !/^\d{8}$/.test(ref.dateFolder))) return null;
+    for (const candidate of refCandidates(state.settings.targetFolder, ref.stem, ref.dateFolder)) {
+      if (fs.existsSync(candidate)) return readDataUrl(candidate);
+    }
+    const scrapDir = ref.dateFolder
+      ? path.join(state.settings.targetFolder, 'scrap', 'screenshots', ref.dateFolder)
+      : path.join(state.settings.targetFolder, 'scrap', 'screenshots');
+    try {
+      const match = fs.readdirSync(scrapDir).find((name) => new RegExp(`^${ref.stem.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}-\\d+\\.png$`, 'i').test(name));
+      if (match) return readDataUrl(path.join(scrapDir, match));
+    } catch { /* no scrap dir */ }
+    return null;
+  });
+  // Save always writes the _canvas copy; the original screenshot is never altered.
+  // The scene JSON beside it keeps the nodes separate so a relaunch rebuilds
+  // interactable elements instead of loading the flattened PNG as one image.
+  ipcMain.handle('editor:save', (_e, args: { file: string; dataUrl: string; scene?: string }) => {
+    // Scene first, then the flattened PNG, each atomically: a kill between
+    // them leaves the old PNG with the new scene, never a torn file.
+    if (args.scene) writeAtomic(scenePathFor(args.file), args.scene);
+    const base64 = args.dataUrl.replace(/^data:image\/png;base64,/, '');
+    writeAtomic(canvasPathFor(args.file), Buffer.from(base64, 'base64'));
+  });
+  ipcMain.handle('editor:readScene', (_e, file: string) => {
+    const target = scenePathFor(file);
+    return fs.existsSync(target) ? fs.readFileSync(target, 'utf8') : null;
+  });
+  ipcMain.handle('editor:saveAs', async (_e, args: { file: string; dataUrl: string }) => {
+    const res = await dialog.showSaveDialog({
+      defaultPath: canvasPathFor(args.file),
+      filters: [{ name: 'PNG image', extensions: ['png'] }],
+    });
+    if (res.canceled || !res.filePath) return null;
+    const base64 = args.dataUrl.replace(/^data:image\/png;base64,/, '');
+    writeAtomic(res.filePath, Buffer.from(base64, 'base64'));
+    return res.filePath;
+  });
+  ipcMain.handle('editor:deleteCanvas', (_e, file: string) => {
+    fs.rmSync(canvasPathFor(file), { force: true });
+    fs.rmSync(scenePathFor(file), { force: true });
+  });
+  ipcMain.handle('editor:scrap', (_e, file: string) => {
+    const move = (src: string, kind: 'screenshot' | 'canvas' | 'scene'): void => {
+      if (!fs.existsSync(src)) return;
+      let dest = scrapPathFor(file, kind);
+      if (fs.existsSync(dest)) {
+        const base = dest.replace(/\.png$/i, '');
+        let n = 1;
+        while (fs.existsSync(`${base}-${n}.png`)) n++;
+        dest = `${base}-${n}.png`;
+      }
+      fs.mkdirSync(path.dirname(dest), { recursive: true });
+      fs.renameSync(src, dest);
+    };
+    move(file, 'screenshot');
+    move(canvasPathFor(file), 'canvas');
+    move(scenePathFor(file), 'scene');
+    fs.rmSync(tempPathFor(file), { force: true });
+  });
+  ipcMain.handle('editor:hasStash', (_e, file: string) => fs.existsSync(tempPathFor(file)));
+  ipcMain.handle('editor:stash', (_e, args: { file: string; json: string }) => {
+    const target = tempPathFor(args.file);
+    fs.mkdirSync(path.dirname(target), { recursive: true });
+    fs.writeFileSync(target, args.json, 'utf8');
+  });
+  ipcMain.handle('editor:readStash', (_e, file: string) => {
+    const target = tempPathFor(file);
+    return fs.existsSync(target) ? fs.readFileSync(target, 'utf8') : null;
+  });
+  ipcMain.handle('editor:clearStash', (_e, file: string) => fs.rmSync(tempPathFor(file), { force: true }));
+  ipcMain.handle('editor:currentFile', () => state.currentEditorFile);
+}
+
+function registerClipboardIpc(): void {
+  // Ctrl+C writes the flattened PNG (for external pasting) plus, when a
+  // scene payload is given, a TinyShot iTXt chunk carrying the draw
+  // instructions + UUID — Ctrl+V prefers those over the pixels. Windows
+  // re-encodes clipboard PNGs through DIB and drops ancillary chunks, so
+  // the payload is also written as a custom format, which survives.
+  ipcMain.handle('editor:copy', async (_e, args: { dataUrl: string; payload?: string }) => {
+    let png = Buffer.from(args.dataUrl.replace(/^data:image\/png;base64,/, ''), 'base64');
+    if (args.payload) png = injectChunk(png, 'TinyShot', args.payload);
+    await clipboard.write([new ClipboardItem({
+      'image/png': new Blob([png], { type: 'image/png' }),
+      ...(args.payload ? { 'application/x-tinyshot-scene': args.payload } : {}),
+    })]);
+  });
+  ipcMain.handle('editor:readClipboard', async (): Promise<{ dataUrl: string | null; payload: string | null }> => {
+    let dataUrl: string | null = null;
+    let payload: string | null = null;
+    for (const item of await clipboard.read()) {
+      const sceneType = item.types.find((t) => t.includes('application/x-tinyshot-scene'));
+      if (!payload && sceneType) {
+        const v = (await item.getType(sceneType)) as Blob | string;
+        payload = typeof v === 'string' ? v : await v.text();
+      }
+      if (!dataUrl && item.types.includes('image/png')) {
+        const png = Buffer.from(new Uint8Array(await (await item.getType('image/png')).arrayBuffer()));
+        dataUrl = `data:image/png;base64,${png.toString('base64')}`;
+        if (!payload) payload = extractChunk(png, 'TinyShot');
+      }
+    }
+    return { dataUrl, payload };
+  });
+}
+
+export function registerIpc(state: AppState, deps: IpcDeps): void {
+  registerSettingsIpc(state, deps);
+  registerOverlayIpc(state, deps);
+  registerEditorIpc(state);
+  registerClipboardIpc();
+}

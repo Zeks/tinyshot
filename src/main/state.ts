@@ -1,0 +1,59 @@
+import { app, BrowserWindow, Tray, globalShortcut } from 'electron';
+import fs from 'node:fs';
+import path from 'node:path';
+import { DEFAULT_SETTINGS, parseSettings, type Settings } from '../shared/settings';
+
+export interface AppState {
+  tray: Tray | null;
+  overlayWins: Map<number, BrowserWindow>;
+  editorWin: BrowserWindow | null;
+  settingsWin: BrowserWindow | null;
+  settings: Settings;
+  currentEditorFile: string;
+}
+
+export function createState(): AppState {
+  return {
+    tray: null,
+    overlayWins: new Map(),
+    editorWin: null,
+    settingsWin: null,
+    settings: { ...DEFAULT_SETTINGS },
+    currentEditorFile: '',
+  };
+}
+
+export const renderer = (name: string): string => path.join(__dirname, '..', 'renderer', name, 'index.html');
+export const preloadPath = (): string => path.join(__dirname, '..', 'preload', 'index.js');
+
+/** Write via a sibling tmp file + rename, so a kill mid-write never truncates the target. */
+export function writeAtomic(target: string, data: Buffer | string): void {
+  fs.mkdirSync(path.dirname(target), { recursive: true });
+  const tmp = `${target}.${process.pid}.${Date.now()}.tmp`;
+  fs.writeFileSync(tmp, data);
+  fs.renameSync(tmp, target);
+}
+
+export function settingsPath(): string {
+  return path.join(app.getPath('userData'), 'settings.json');
+}
+
+export function loadSettings(state: AppState): void {
+  try {
+    state.settings = parseSettings(JSON.parse(fs.readFileSync(settingsPath(), 'utf8')));
+  } catch {
+    state.settings = { ...DEFAULT_SETTINGS };
+  }
+}
+
+export function saveSettings(state: AppState, next: Settings): void {
+  state.settings = parseSettings(next);
+  fs.mkdirSync(path.dirname(settingsPath()), { recursive: true });
+  fs.writeFileSync(settingsPath(), JSON.stringify(state.settings, null, 2), 'utf8');
+}
+
+export function registerHotkey(state: AppState, showOverlay: () => void): void {
+  globalShortcut.unregisterAll();
+  const ok = globalShortcut.register(state.settings.hotkey, () => void showOverlay());
+  if (!ok) console.warn(`hotkey ${state.settings.hotkey} failed to register (already taken?)`);
+}

@@ -1,0 +1,213 @@
+﻿import type Konva from 'konva';
+import { $, KonvaGlobal, type EditorContext } from './context.js';
+import { loadImage, refOf, setRef, tag, type Serialized } from './types.js';
+
+export function initPersistence(ctx: EditorContext): void {
+  const { layer, tr, state, undoStack, hooks, flowEl } = ctx;
+
+  function pushUndo(): void {
+    undoStack.push(hooks.serialize());
+    refreshUndoButtons();
+  }
+  async function undo(): Promise<void> {
+    const prev = undoStack.undo(hooks.serialize());
+    if (prev) { await hooks.restore(prev); refreshUndoButtons(); hooks.scheduleAutoSave(); }
+  }
+  async function redo(): Promise<void> {
+    const next = undoStack.redo(hooks.serialize());
+    if (next) { await hooks.restore(next); refreshUndoButtons(); hooks.scheduleAutoSave(); }
+  }
+  function refreshUndoButtons(): void {
+    const u = document.getElementById('undoBtn') as HTMLButtonElement | null;
+    const r = document.getElementById('redoBtn') as HTMLButtonElement | null;
+    if (u) u.disabled = !undoStack.canUndo;
+    if (r) r.disabled = !undoStack.canRedo;
+  }
+
+  function scheduleAutoSave(): void {
+    if (state.autoSaveTimer) clearTimeout(state.autoSaveTimer);
+    state.autoSaveTimer = setTimeout(() => void hooks.saveCurrent(), 500);
+  }
+
+  /** Saves run through a queue so overlapping triggers (auto-save, Ctrl+S, flush) never interleave. */
+  function saveCurrent(): Promise<void> {
+    if (!state.currentFile) return Promise.resolve();
+    const file = state.currentFile;
+    // Snapshot synchronously, at call time: the layer may show another file by
+    // the time the queued write runs.
+    const dataUrl = hooks.exportDataUrl();
+    const items = hooks.serialize();
+    state.stateByFile.set(file, items);
+    const run = state.saveQueue.then(async () => {
+      // The base must stay the pristine original: after a save, loadBase() returns
+      // the flattened _canvas.png, and restoring that as base would duplicate
+      // every annotation on top of itself.
+      const base = items.find((i) => i.kind === 'base');
+      if (base && !base.ref) base.src = await window.tinyshot.readOriginal(file);
+      await window.tinyshot.saveEditor({ file, dataUrl, scene: JSON.stringify({ v: 1, savedAt: new Date().toISOString(), items }) });
+    });
+    state.saveQueue = run.catch(() => {}); // a failed save must not jam the queue
+    return run;
+  }
+
+  async function saveAs(): Promise<void> {
+    if (!state.currentFile) return;
+    await window.tinyshot.saveAs({ file: state.currentFile, dataUrl: hooks.exportDataUrl() });
+  }
+
+  async function loadBaseImage(dataUrl: string, isStale: () => boolean = () => false, refFile?: string): Promise<void> {
+    layer.children.filter((n: Konva.Node) => n !== tr).forEach((n: Konva.Node) => n.destroy());
+    tr.nodes([]);
+    const img = await loadImage(dataUrl);
+    if (isStale()) return;
+    state.baseImage = img;
+    const node = new KonvaGlobal.Image({ image: state.baseImage, x: 0, y: 0, width: state.baseImage.naturalWidth, height: state.baseImage.naturalHeight, draggable: true });
+    tag(node, 'base');
+    // Only a pristine original gets a ref; a flattened _canvas load must stay
+    // an embedded src or its baked-in annotations would vanish on re-save.
+    if (refFile) setRef(node, refOf(refFile));
+    hooks.wire(node);
+    layer.add(node as Konva.Shape);
+    tr.moveToTop();
+    hooks.fitCanvas();
+  }
+
+  function markActive(file: string): void {
+    flowEl.querySelectorAll<HTMLImageElement>('img').forEach((img) => img.classList.toggle('active', img.title === file));
+  }
+
+  async function openFile(file: string): Promise<void> {
+    const gen = ++state.openGeneration;
+    const isStale = (): boolean => gen !== state.openGeneration;
+    undoStack.clear();
+    refreshUndoButtons();
+    if (state.currentFile) state.stateByFile.set(state.currentFile, hooks.serialize());
+    state.currentFile = file;
+    $('fileName').textContent = file.split(/[\\/]/).pop() ?? file;
+    markActive(file);
+    const saved = state.stateByFile.get(file);
+    if (saved) {
+      await hooks.restore(saved, isStale);
+      return;
+    }
+    // Durable scene first: rebuilds separate, interactable nodes on relaunch.
+    const scene = await window.tinyshot.readScene(file);
+    if (isStale()) return;
+    if (scene) {
+      try {
+        const parsed = JSON.parse(scene) as Serialized[] | { v?: number; savedAt?: string; items?: Serialized[] };
+        const items = Array.isArray(parsed) ? parsed : parsed.items ?? []; // legacy bare-array scenes still load
+        if (items.length) {
+          state.stateByFile.set(file, items);
+          await hooks.restore(items, isStale);
+          return;
+        }
+      } catch { /* corrupt scene: fall through to the flattened canvas */ }
+    }
+    if (isStale()) return;
+    // Edited canvas if one exists, else the pristine original (ref-able).
+    await loadBaseImage(await window.tinyshot.loadBase(file), isStale, (await window.tinyshot.hasCanvas(file)) ? undefined : file);
+  }
+
+  /** Stash the current canvas, drop the canvas file, and show the original. */
+  async function revertToOriginal(file: string): Promise<void> {
+    if (file !== state.currentFile) await openFile(file);
+    await window.tinyshot.stashCanvas({ file, json: JSON.stringify(hooks.serialize()) });
+    await window.tinyshot.deleteCanvas(file);
+    state.stateByFile.delete(file);
+    await loadBaseImage(await window.tinyshot.readOriginal(file), () => false, file);
+    undoStack.clear();
+    refreshUndoButtons();
+    await refreshFlow();
+  }
+
+  /** Bring back a stashed canvas (until relaunch), replacing the current view. */
+  async function restoreStashed(file: string): Promise<void> {
+    const json = await window.tinyshot.readStash(file);
+    if (!json) return;
+    if (file !== state.currentFile) await openFile(file);
+    const items = JSON.parse(json) as Serialized[];
+    state.stateByFile.set(file, items);
+    await hooks.restore(items);
+    undoStack.clear();
+    refreshUndoButtons();
+    await window.tinyshot.clearStash(file);
+    await refreshFlow();
+  }
+
+  /** Move the screenshot and its canvas to scrap/; if it was open, show the next one. */
+  async function deleteToScrap(file: string): Promise<void> {
+    await window.tinyshot.scrap(file);
+    state.stateByFile.delete(file);
+    if (file === state.currentFile) {
+      const remaining = await window.tinyshot.listRecent(100);
+      if (remaining.length) await openFile(remaining[0]);
+      else { layer.removeChildren(); tr.nodes([]); hooks.fitCanvas(); }
+    }
+    await refreshFlow();
+  }
+
+  let flowMenu: HTMLDivElement | null = null;
+  function closeFlowMenu(): void {
+    flowMenu?.remove();
+    flowMenu = null;
+  }
+  async function showFlowMenu(file: string, x: number, y: number): Promise<void> {
+    closeFlowMenu();
+    const menu = document.createElement('div');
+    menu.className = 'flowMenu';
+    menu.style.left = `${x}px`;
+    menu.style.top = `${y}px`;
+    const add = (label: string, fn: () => Promise<void>, danger = false): void => {
+      const b = document.createElement('button');
+      b.textContent = label;
+      if (danger) b.className = 'danger';
+      b.addEventListener('click', () => { closeFlowMenu(); void fn(); });
+      menu.appendChild(b);
+    };
+    if (await window.tinyshot.hasStash(file)) add('Restore canvas', () => restoreStashed(file));
+    add('Revert to original', () => revertToOriginal(file));
+    add('Delete…', () => deleteToScrap(file), true);
+    document.body.appendChild(menu);
+    flowMenu = menu;
+  }
+  document.addEventListener('click', closeFlowMenu);
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeFlowMenu(); });
+
+  async function refreshFlow(): Promise<void> {
+    const files = await window.tinyshot.listRecent(100);
+    flowEl.innerHTML = '';
+    for (const file of files) {
+      const img = document.createElement('img');
+      img.src = await window.tinyshot.loadBase(file);
+      img.title = file;
+      const size = state.settings?.flowThumbSize ?? 120;
+      img.style.height = `${size}px`;
+      img.style.width = `${Math.round(size * 16 / 9)}px`;
+      img.classList.toggle('active', file === state.currentFile);
+      img.addEventListener('click', () => void openFile(file));
+      img.addEventListener('contextmenu', (e) => {
+        e.preventDefault();
+        void showFlowMenu(file, e.clientX, e.clientY);
+      });
+      flowEl.appendChild(img);
+    }
+  }
+
+  hooks.pushUndo = pushUndo;
+  hooks.undo = undo;
+  hooks.redo = redo;
+  hooks.refreshUndoButtons = refreshUndoButtons;
+  hooks.scheduleAutoSave = scheduleAutoSave;
+  hooks.saveCurrent = saveCurrent;
+  hooks.saveAs = saveAs;
+  hooks.loadBaseImage = loadBaseImage;
+  hooks.openFile = openFile;
+  hooks.revertToOriginal = revertToOriginal;
+  hooks.restoreStashed = restoreStashed;
+  hooks.deleteToScrap = deleteToScrap;
+  hooks.markActive = markActive;
+  hooks.refreshFlow = refreshFlow;
+  hooks.showFlowMenu = showFlowMenu;
+}
+
