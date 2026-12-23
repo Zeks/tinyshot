@@ -1,8 +1,8 @@
 import type Konva from 'konva';
 
 // Konva ships UMD only; loaded via <script src="konva.js"> before this module.
-// The import above is type-only (elided at runtime).
-const Konva: typeof Konva = (window as unknown as { Konva: typeof Konva }).Konva;
+// The import above is type-only (elided at runtime); `KonvaGlobal` is the runtime global.
+const KonvaGlobal = (window as unknown as { Konva: typeof Konva }).Konva;
 import { normalizeRect, unionBounds, type Rect } from '../shared/geometry.js';
 import type { Settings } from '../shared/settings.js';
 
@@ -22,10 +22,10 @@ const holder = document.getElementById('stageHolder') as HTMLDivElement;
 const flowEl = $('flow');
 const flowSize = $<HTMLInputElement>('flowSize');
 
-const stage = new Konva.Stage({ container: holder, width: 800, height: 600 });
-const layer = new Konva.Layer();
+const stage = new KonvaGlobal.Stage({ container: holder, width: 800, height: 600 });
+const layer = new KonvaGlobal.Layer();
 stage.add(layer);
-const tr = new Konva.Transformer({ enabledAnchors: ['top-left', 'top-right', 'bottom-left', 'bottom-right'], rotateEnabled: false });
+const tr = new KonvaGlobal.Transformer({ enabledAnchors: ['top-left', 'top-right', 'bottom-left', 'bottom-right'], rotateEnabled: false });
 layer.add(tr);
 
 let tool: Tool = 'select';
@@ -131,14 +131,14 @@ function serialize(): Serialized[] {
         kind: kindOf(n), x: n.x(), y: n.y(), width: r.width, height: r.height,
         scaleX: n.scaleX(), scaleY: n.scaleY(),
       };
-      if (n instanceof Konva.Image && (n.attrs.image as HTMLImageElement).src) base.src = (n.attrs.image as HTMLImageElement).src;
-      if (n instanceof Konva.Text) { base.text = n.text(); base.fontSize = n.fontSize(); base.fill = n.fill() as string; }
-      if (n instanceof Konva.Shape) {
+      if (n instanceof KonvaGlobal.Image && (n.attrs.image as HTMLImageElement).src) base.src = (n.attrs.image as HTMLImageElement).src;
+      if (n instanceof KonvaGlobal.Text) { base.text = n.text(); base.fontSize = n.fontSize(); base.fill = n.fill() as string; }
+      if (n instanceof KonvaGlobal.Shape) {
         base.stroke = n.stroke() as string | undefined;
         base.strokeWidth = n.strokeWidth() as number | undefined;
         base.fill = n.fill() as string | undefined;
       }
-      if (n instanceof Konva.Arrow) base.points = n.points();
+      if (n instanceof KonvaGlobal.Arrow) base.points = n.points();
       if (kindOf(n) === 'blur') base.blockSize = 10;
       return base;
     });
@@ -156,21 +156,21 @@ async function rebuild(s: Serialized): Promise<void> {
   if ((s.kind === 'base' || s.kind === 'paste') && s.src) {
     const img = await loadImage(s.src);
     if (s.kind === 'base') baseImage = img;
-    node = new Konva.Image({ image: img, x: s.x, y: s.y, width: s.width, height: s.height, draggable: true });
+    node = new KonvaGlobal.Image({ image: img, x: s.x, y: s.y, width: s.width, height: s.height, draggable: true });
   } else if (s.kind === 'rect') {
-    node = new Konva.Rect({ x: s.x, y: s.y, width: s.width, height: s.height, stroke: s.stroke, strokeWidth: s.strokeWidth, draggable: true });
+    node = new KonvaGlobal.Rect({ x: s.x, y: s.y, width: s.width, height: s.height, stroke: s.stroke, strokeWidth: s.strokeWidth, draggable: true });
   } else if (s.kind === 'ellipse') {
-    node = new Konva.Ellipse({ x: s.x + s.width / 2, y: s.y + s.height / 2, radiusX: s.width / 2, radiusY: s.height / 2, stroke: s.stroke, strokeWidth: s.strokeWidth, draggable: true });
+    node = new KonvaGlobal.Ellipse({ x: s.x + s.width / 2, y: s.y + s.height / 2, radiusX: s.width / 2, radiusY: s.height / 2, stroke: s.stroke, strokeWidth: s.strokeWidth, draggable: true });
   } else if (s.kind === 'arrow') {
-    node = new Konva.Arrow({ points: s.points ?? [0, 0, 10, 10], x: s.x, y: s.y, stroke: s.stroke, strokeWidth: s.strokeWidth, pointerLength: 12, pointerWidth: 12, draggable: true });
+    node = new KonvaGlobal.Arrow({ points: s.points ?? [0, 0, 10, 10], x: s.x, y: s.y, stroke: s.stroke, strokeWidth: s.strokeWidth, pointerLength: 12, pointerWidth: 12, draggable: true });
   } else if (s.kind === 'text') {
-    node = new Konva.Text({ x: s.x, y: s.y, text: s.text ?? '', fontSize: s.fontSize ?? 24, fill: s.fill ?? '#000', draggable: true });
+    node = new KonvaGlobal.Text({ x: s.x, y: s.y, text: s.text ?? '', fontSize: s.fontSize ?? 24, fill: s.fill ?? '#000', draggable: true });
   } else if (s.kind === 'blur') {
     const src = s.src ?? pixelatePatch({ x: s.x, y: s.y, width: s.width, height: s.height }, s.blockSize);
     const img = await loadImage(src);
-    node = new Konva.Image({ image: img, x: s.x, y: s.y, width: s.width, height: s.height, draggable: true });
+    node = new KonvaGlobal.Image({ image: img, x: s.x, y: s.y, width: s.width, height: s.height, draggable: true });
   } else if (s.kind === 'erase') {
-    node = new Konva.Rect({ x: s.x, y: s.y, width: s.width, height: s.height, fillPatternImage: new Image(), draggable: true });
+    node = new KonvaGlobal.Rect({ x: s.x, y: s.y, width: s.width, height: s.height, fillPatternImage: new Image(), draggable: true });
     (node as Konva.Rect).fillPatternImage((await loadImage(checkerboard())));
   }
   if (!node) return;
@@ -190,7 +190,7 @@ function wire(node: Konva.Node): void {
     layer.batchDraw();
   });
   node.on('dragend transformend', () => {
-    if (kindOf(node) === 'blur' && node instanceof Konva.Image) {
+    if (kindOf(node) === 'blur' && node instanceof KonvaGlobal.Image) {
       const r = node.getClientRect({ relativeTo: stage });
       const patch = pixelatePatch({ x: r.x, y: r.y, width: r.width, height: r.height });
       if (patch) void loadImage(patch).then((img) => { node.image(img); layer.batchDraw(); });
@@ -200,11 +200,11 @@ function wire(node: Konva.Node): void {
 }
 
 function makeNode(kind: Kind, r: Rect): Konva.Node {
-  if (kind === 'rect') return new Konva.Rect({ x: r.x, y: r.y, width: r.width, height: r.height, stroke: color(), strokeWidth: strokeWidth(), draggable: true });
-  if (kind === 'ellipse') return new Konva.Ellipse({ x: r.x + r.width / 2, y: r.y + r.height / 2, radiusX: r.width / 2, radiusY: r.height / 2, stroke: color(), strokeWidth: strokeWidth(), draggable: true });
-  if (kind === 'arrow') return new Konva.Arrow({ points: [r.x, r.y, r.x + r.width, r.y + r.height], stroke: color(), strokeWidth: strokeWidth(), pointerLength: 12, pointerWidth: 12, draggable: true });
+  if (kind === 'rect') return new KonvaGlobal.Rect({ x: r.x, y: r.y, width: r.width, height: r.height, stroke: color(), strokeWidth: strokeWidth(), draggable: true });
+  if (kind === 'ellipse') return new KonvaGlobal.Ellipse({ x: r.x + r.width / 2, y: r.y + r.height / 2, radiusX: r.width / 2, radiusY: r.height / 2, stroke: color(), strokeWidth: strokeWidth(), draggable: true });
+  if (kind === 'arrow') return new KonvaGlobal.Arrow({ points: [r.x, r.y, r.x + r.width, r.y + r.height], stroke: color(), strokeWidth: strokeWidth(), pointerLength: 12, pointerWidth: 12, draggable: true });
   if (kind === 'erase') {
-    const node = new Konva.Rect({ x: r.x, y: r.y, width: r.width, height: r.height, draggable: true });
+    const node = new KonvaGlobal.Rect({ x: r.x, y: r.y, width: r.width, height: r.height, draggable: true });
     void loadImage(checkerboard()).then((img) => { node.fillPatternImage(img); layer.batchDraw(); });
     return node;
   }
@@ -212,7 +212,7 @@ function makeNode(kind: Kind, r: Rect): Konva.Node {
   const patch = pixelatePatch(r);
   const img = new Image();
   img.src = patch;
-  const node = new Konva.Image({ image: img, x: r.x, y: r.y, width: r.width, height: r.height, draggable: true });
+  const node = new KonvaGlobal.Image({ image: img, x: r.x, y: r.y, width: r.width, height: r.height, draggable: true });
   return node;
 }
 
@@ -222,7 +222,7 @@ stage.on('mousedown', () => {
   if (tool === 'text') {
     const text = window.prompt('Text:');
     if (text) {
-      const node = new Konva.Text({ x: p.x, y: p.y, text, fontSize: 24, fill: color(), draggable: true });
+      const node = new KonvaGlobal.Text({ x: p.x, y: p.y, text, fontSize: 24, fill: color(), draggable: true });
       tag(node, 'text');
       wire(node);
       layer.add(node as Konva.Shape);
@@ -232,7 +232,7 @@ stage.on('mousedown', () => {
     return;
   }
   dragStart = p;
-  preview = new Konva.Rect({ x: p.x, y: p.y, width: 0, height: 0, fill: 'rgba(26,127,55,0.25)', stroke: '#1a7f37' });
+  preview = new KonvaGlobal.Rect({ x: p.x, y: p.y, width: 0, height: 0, fill: 'rgba(26,127,55,0.25)', stroke: '#1a7f37' });
   layer.add(preview as Konva.Shape);
 });
 stage.on('mousemove', () => {
@@ -259,7 +259,7 @@ stage.on('mouseup', () => {
   setTool('select');
   fitCanvas();
 });
-stage.on('click tap', (e) => {
+stage.on('click tap', (e: Konva.KonvaEventObject<MouseEvent>) => {
   if (e.target === stage) { tr.nodes([]); layer.batchDraw(); }
 });
 
@@ -276,8 +276,8 @@ $('arrowBtn').addEventListener('click', () => setTool('arrow'));
 function exportDataUrl(): string {
   const dataUrl = stage.toDataURL({ x: 0, y: 0, width: stage.width(), height: stage.height(), pixelRatio: 1 });
   const eraseRects = layer.children
-    .filter((n) => n !== tr && kindOf(n) === 'erase')
-    .map((n) => n.getClientRect({ relativeTo: stage }));
+    .filter((n: Konva.Node) => n !== tr && kindOf(n) === 'erase')
+    .map((n: Konva.Node) => n.getClientRect({ relativeTo: stage }));
   if (eraseRects.length === 0) return dataUrl;
   const img = new Image();
   img.src = dataUrl;
@@ -310,7 +310,7 @@ async function openFile(file: string): Promise<void> {
   tr.nodes([]);
   const dataUrl = await window.tinyshot.readImage(file);
   baseImage = await loadImage(dataUrl);
-  const node = new Konva.Image({ image: baseImage, x: 0, y: 0, width: baseImage.naturalWidth, height: baseImage.naturalHeight, draggable: true });
+  const node = new KonvaGlobal.Image({ image: baseImage, x: 0, y: 0, width: baseImage.naturalWidth, height: baseImage.naturalHeight, draggable: true });
   tag(node, 'base');
   wire(node);
   layer.add(node as Konva.Shape);
@@ -350,7 +350,7 @@ window.addEventListener('keydown', (e) => {
   } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'v' && clipboardDataUrl) {
     const p = pointerPos();
     void loadImage(clipboardDataUrl).then((img) => {
-      const node = new Konva.Image({ image: img, x: p.x, y: p.y, width: img.naturalWidth, height: img.naturalHeight, draggable: true });
+      const node = new KonvaGlobal.Image({ image: img, x: p.x, y: p.y, width: img.naturalWidth, height: img.naturalHeight, draggable: true });
       tag(node, 'paste');
       wire(node);
       layer.add(node as Konva.Shape);
