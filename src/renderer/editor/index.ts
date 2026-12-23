@@ -203,7 +203,13 @@ function wire(node: Konva.Node): void {
   // Group drag: dragging one of several selected nodes moves them all together.
   node.on('dragstart', () => {
     const sel = tr.nodes();
-    dragGroup = sel.length > 1 && sel.includes(node) ? { leader: node, starts: new Map(sel.map((n) => [n, { x: n.x(), y: n.y() }])) } : null;
+    if (sel.length > 1 && sel.includes(node)) {
+      dragGroup = { leader: node, starts: new Map(sel.map((n) => [n, { x: n.x(), y: n.y() }])) };
+      // Only the leader drags natively; followers are moved by dragmove.
+      for (const n of sel) if (n !== node) n.draggable(false);
+    } else {
+      dragGroup = null;
+    }
   });
   node.on('dragmove', () => {
     if (!dragGroup || dragGroup.leader !== node) return;
@@ -214,7 +220,10 @@ function wire(node: Konva.Node): void {
     for (const [n, s] of dragGroup.starts) if (n !== node) n.position({ x: s.x + dx, y: s.y + dy });
     layer.batchDraw();
   });
-  node.on('dragend', () => { dragGroup = null; });
+  node.on('dragend', () => {
+    if (dragGroup) for (const n of dragGroup.starts.keys()) n.draggable(true);
+    dragGroup = null;
+  });
   node.on('dragend transformend', () => {
     if (kindOf(node) === 'blur' && node instanceof KonvaGlobal.Image) {
       const r = node.getClientRect({ relativeTo: stage });
