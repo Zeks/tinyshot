@@ -17,6 +17,11 @@ export function normalizeRect(x1: number, y1: number, x2: number, y2: number): R
   };
 }
 
+/** Font size for a text area dragged to the given height: matched to the height, min 8px. */
+export function textFontSize(height: number): number {
+  return Math.max(8, Math.round(height));
+}
+
 /** Union (bounding box) of rects, or null when empty. */
 export function unionBounds(rects: Rect[]): Rect | null {
   if (rects.length === 0) return null;

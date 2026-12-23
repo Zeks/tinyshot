@@ -3,7 +3,7 @@ import type Konva from 'konva';
 // Konva ships UMD only; loaded via <script src="konva.js"> before this module.
 // The import above is type-only (elided at runtime); `KonvaGlobal` is the runtime global.
 const KonvaGlobal = (window as unknown as { Konva: typeof Konva }).Konva;
-import { normalizeRect, unionBounds, type Rect } from '../shared/geometry.js';
+import { normalizeRect, textFontSize, unionBounds, type Rect } from '../shared/geometry.js';
 import type { Settings } from '../shared/settings.js';
 
 type Tool = 'select' | 'rect' | 'ellipse' | 'arrow' | 'blur' | 'text' | 'erase';
@@ -23,6 +23,7 @@ const flowEl = $('flow');
 const flowSize = $<HTMLInputElement>('flowSize');
 
 const stage = new KonvaGlobal.Stage({ container: holder, width: 800, height: 600 });
+(window as unknown as { tinyshotStage?: Konva.Stage }).tinyshotStage = stage;
 const layer = new KonvaGlobal.Layer();
 stage.add(layer);
 const tr = new KonvaGlobal.Transformer({ enabledAnchors: ['top-left', 'top-right', 'bottom-left', 'bottom-right'], rotateEnabled: false });
@@ -164,7 +165,7 @@ async function rebuild(s: Serialized): Promise<void> {
   } else if (s.kind === 'arrow') {
     node = new KonvaGlobal.Arrow({ points: s.points ?? [0, 0, 10, 10], x: s.x, y: s.y, stroke: s.stroke, strokeWidth: s.strokeWidth, pointerLength: 12, pointerWidth: 12, draggable: true });
   } else if (s.kind === 'text') {
-    node = new KonvaGlobal.Text({ x: s.x, y: s.y, text: s.text ?? '', fontSize: s.fontSize ?? 24, fill: s.fill ?? '#000', draggable: true });
+    node = new KonvaGlobal.Text({ x: s.x, y: s.y, width: s.width, text: s.text ?? '', fontSize: s.fontSize ?? 24, fill: s.fill ?? '#000', draggable: true });
   } else if (s.kind === 'blur') {
     const src = s.src ?? pixelatePatch({ x: s.x, y: s.y, width: s.width, height: s.height }, s.blockSize);
     const img = await loadImage(src);
@@ -216,22 +217,45 @@ function makeNode(kind: Kind, r: Rect): Konva.Node {
   return node;
 }
 
+/** After a text drag: show a blinking-caret textarea over the dragged area; Enter/blur commits it. */
+function startTextEdit(r: Rect): void {
+  const fontSize = textFontSize(r.height);
+  const ta = document.createElement('textarea');
+  ta.className = 'textEdit';
+  ta.style.left = `${r.x}px`;
+  ta.style.top = `${r.y}px`;
+  ta.style.width = `${r.width}px`;
+  ta.style.height = `${r.height}px`;
+  ta.style.fontSize = `${fontSize}px`;
+  ta.style.color = color();
+  holder.appendChild(ta);
+  let done = false;
+  const finish = (commit: boolean): void => {
+    if (done) return;
+    done = true;
+    const value = ta.value;
+    ta.remove();
+    if (!commit || !value) { setTool('select'); return; }
+    const node = new KonvaGlobal.Text({ x: r.x, y: r.y, width: r.width, text: value, fontSize, fill: color(), draggable: true });
+    tag(node, 'text');
+    wire(node);
+    layer.add(node as Konva.Shape);
+    tr.moveToTop();
+    tr.nodes([node]);
+    setTool('select');
+    fitCanvas();
+  };
+  ta.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); finish(true); }
+    else if (e.key === 'Escape') finish(false);
+  });
+  ta.addEventListener('blur', () => finish(true));
+  ta.focus();
+}
+
 stage.on('mousedown', () => {
   if (tool === 'select') return;
-  const p = pointerPos();
-  if (tool === 'text') {
-    const text = window.prompt('Text:');
-    if (text) {
-      const node = new KonvaGlobal.Text({ x: p.x, y: p.y, text, fontSize: 24, fill: color(), draggable: true });
-      tag(node, 'text');
-      wire(node);
-      layer.add(node as Konva.Shape);
-      tr.moveToTop();
-      fitCanvas();
-    }
-    return;
-  }
-  dragStart = p;
+  dragStart = pointerPos();
   preview = new KonvaGlobal.Rect({ x: p.x, y: p.y, width: 0, height: 0, fill: 'rgba(26,127,55,0.25)', stroke: '#1a7f37' });
   layer.add(preview as Konva.Shape);
 });
@@ -250,6 +274,7 @@ stage.on('mouseup', () => {
   preview = null;
   dragStart = null;
   if (r.width < 3 || r.height < 3) return;
+  if (tool === 'text') { startTextEdit(r); return; }
   const kind = tool as Exclude<Tool, 'select' | 'text'>;
   const node = makeNode(kind, r);
   tag(node, kind);
@@ -339,7 +364,7 @@ flowSize.addEventListener('input', () => {
 });
 
 window.addEventListener('keydown', (e) => {
-  if ((e.target as HTMLElement).tagName === 'INPUT') return;
+  if ((e.target as HTMLElement).tagName === 'INPUT' || (e.target as HTMLElement).tagName === 'TEXTAREA') return;
   if (e.key === 'Delete' || e.key === 'Backspace') {
     const sel = tr.nodes();
     sel.forEach((n: Konva.Node) => n.destroy());

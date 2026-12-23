@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { normalizeRect, unionBounds } from '../src/shared/geometry';
+import { normalizeRect, textFontSize, unionBounds } from '../src/shared/geometry';
 
 describe('normalizeRect', () => {
   it('normalizes a down-right drag', () => {
@@ -7,6 +7,17 @@ describe('normalizeRect', () => {
   });
   it('normalizes an up-left drag', () => {
     expect(normalizeRect(110, 70, 10, 20)).toEqual({ x: 10, y: 20, width: 100, height: 50 });
+  });
+});
+
+describe('textFontSize', () => {
+  it('matches the dragged height', () => {
+    expect(textFontSize(40)).toBe(40);
+    expect(textFontSize(120)).toBe(120);
+  });
+  it('floors tiny drags at 8px', () => {
+    expect(textFontSize(3)).toBe(8);
+    expect(textFontSize(0)).toBe(8);
   });
 });
 

@@ -12,3 +12,4 @@ body { display: flex; flex-direction: column; overflow: hidden; }
 #flowControls { display: flex; gap: 8px; align-items: center; padding: 4px 8px; }
 #flowControls input { flex: 1; }
 #fileName { margin-left: auto; color: #555; }
+#stageHolder .textEdit { position: absolute; z-index: 10; font-family: Arial, sans-serif; line-height: 1; background: transparent; border: 1px dashed #1a7f37; outline: none; padding: 0; margin: 0; resize: none; overflow: hidden; caret-color: #1a7f37; }
