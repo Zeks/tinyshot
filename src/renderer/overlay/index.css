@@ -8,5 +8,5 @@ html, body { width: 100%; height: 100%; overflow: hidden; cursor: crosshair; fon
   width: 36px; height: 36px; font-size: 18px; border-radius: 6px; border: 1px solid #555;
   background: #fff; cursor: pointer;
 }
-#btn-cancel { color: #fff; background: #d33; border-color: #a00; }
-#btn-ok { color: #1a7f37; font-weight: bold; }
+#actions #btn-cancel { color: #fff; background: #d33; border-color: #a00; }
+#actions #btn-ok { color: #1a7f37; font-weight: bold; }
