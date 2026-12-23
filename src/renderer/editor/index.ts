@@ -255,7 +255,8 @@ function startTextEdit(r: Rect): void {
 
 stage.on('mousedown', () => {
   if (tool === 'select') return;
-  dragStart = pointerPos();
+  const p = pointerPos();
+  dragStart = p;
   preview = new KonvaGlobal.Rect({ x: p.x, y: p.y, width: 0, height: 0, fill: 'rgba(26,127,55,0.25)', stroke: '#1a7f37' });
   layer.add(preview as Konva.Shape);
 });
