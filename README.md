@@ -2,6 +2,9 @@
 
 > ⚠️ **Very rough first draft.** Expect rough edges, missing polish, and
 > things that may change without notice.
+>
+> 🤖 **Entirely developed by an LLM.** The author has no idea how any of it
+> works. If something breaks, the author is as baffled as you are.
 
 A personal, cross-platform screenshotter. It lives in the system tray, captures a
 region of the screen with a global hotkey, and opens a canvas editor so you can
