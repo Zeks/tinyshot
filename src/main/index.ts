@@ -94,10 +94,17 @@ function openSettings(): void {
 
 function showOverlay(): void {
   if (overlayWin && !overlayWin.isDestroyed()) return;
-  const point = screen.getCursorScreenPoint();
-  const display = screen.getDisplayNearestPoint(point);
+  // One window spanning the union of all displays, so a drag can cross monitors.
+  const displays = screen.getAllDisplays();
+  const x = Math.min(...displays.map((d) => d.bounds.x));
+  const y = Math.min(...displays.map((d) => d.bounds.y));
+  const right = Math.max(...displays.map((d) => d.bounds.x + d.bounds.width));
+  const bottom = Math.max(...displays.map((d) => d.bounds.y + d.bounds.height));
   overlayWin = new BrowserWindow({
-    ...display.bounds,
+    x,
+    y,
+    width: right - x,
+    height: bottom - y,
     frame: false,
     transparent: true,
     alwaysOnTop: true,
@@ -110,30 +117,69 @@ function showOverlay(): void {
   overlayWin.setAlwaysOnTop(true, 'screen-saver');
   overlayWin.on('closed', () => (overlayWin = null));
   void overlayWin.loadFile(renderer('overlay')).then(() => {
-    overlayWin?.webContents.send('overlay:init', { scaleFactor: display.scaleFactor, displayId: display.id });
+    overlayWin?.webContents.send('overlay:init', { origin: { x, y } });
   });
   overlayWin.show();
   overlayWin.focus();
 }
 
-async function captureAndSave(rect: Rect, displayId: number, scaleFactor: number): Promise<string> {
-  const display = screen.getAllDisplays().find((d) => d.id === displayId) ?? screen.getPrimaryDisplay();
+async function displaySource(display: Electron.Display) {
   const sources = await desktopCapturer.getSources({
     types: ['screen'],
-    thumbnailSize: { width: Math.round(display.bounds.width * scaleFactor), height: Math.round(display.bounds.height * scaleFactor) },
+    thumbnailSize: { width: Math.round(display.bounds.width * display.scaleFactor), height: Math.round(display.bounds.height * display.scaleFactor) },
   });
-  const source = sources.find((s) => s.display_id === String(display.id)) ?? sources[0];
-  if (!source) throw new Error('no screen source');
-  const image = source.thumbnail.crop({
-    x: Math.round(rect.x * scaleFactor),
-    y: Math.round(rect.y * scaleFactor),
-    width: Math.round(rect.width * scaleFactor),
-    height: Math.round(rect.height * scaleFactor),
-  });
+  return sources.find((s) => s.display_id === String(display.id)) ?? sources[0];
+}
+
+/** Composite per-display patches into one PNG via a hidden canvas window. */
+async function stitchPatches(patches: { dataUrl: string; dx: number; dy: number; dw: number; dh: number }[], width: number, height: number): Promise<Buffer> {
+  const win = new BrowserWindow({ show: false, width: 1, height: 1, webPreferences: { contextIsolation: false, nodeIntegration: false } });
+  await win.loadURL(`data:text/html,<canvas id="c" width="${width}" height="${height}"></canvas><script>window.stitch=async(p)=>{const c=document.getElementById('c'),x=c.getContext('2d');for(const q of p){const i=new Image();await new Promise(r=>{i.onload=r;i.src=q.dataUrl;});x.drawImage(i,q.dx,q.dy,q.dw,q.dh);}return c.toDataURL();};</script>`);
+  const dataUrl = await win.webContents.executeJavaScript(`window.stitch(${JSON.stringify(patches)})`);
+  win.destroy();
+  return Buffer.from(dataUrl.replace(/^data:image\/png;base64,/, ''), 'base64');
+}
+
+async function captureAndSave(rect: Rect): Promise<{ file: string; displayId: number }> {
+  const displays = screen.getAllDisplays();
+  const hits = displays.filter((d) => rect.x < d.bounds.x + d.bounds.width && rect.x + rect.width > d.bounds.x && rect.y < d.bounds.y + d.bounds.height && rect.y + rect.height > d.bounds.y);
+  const displayId = (displays.find((d) => rect.x + rect.width / 2 >= d.bounds.x && rect.x + rect.width / 2 < d.bounds.x + d.bounds.width && rect.y + rect.height / 2 >= d.bounds.y && rect.y + rect.height / 2 < d.bounds.y + d.bounds.height) ?? screen.getPrimaryDisplay()).id;
+  let png: Buffer;
+  if (hits.length <= 1) {
+    const display = hits[0] ?? screen.getPrimaryDisplay();
+    const source = await displaySource(display);
+    if (!source) throw new Error('no screen source');
+    png = source.thumbnail.crop({
+      x: Math.round((rect.x - display.bounds.x) * display.scaleFactor),
+      y: Math.round((rect.y - display.bounds.y) * display.scaleFactor),
+      width: Math.round(rect.width * display.scaleFactor),
+      height: Math.round(rect.height * display.scaleFactor),
+    }).toPNG();
+  } else {
+    const scale = Math.max(...hits.map((d) => d.scaleFactor));
+    const patches: { dataUrl: string; dx: number; dy: number; dw: number; dh: number }[] = [];
+    for (const d of hits) {
+      const source = await displaySource(d);
+      if (!source) continue;
+      const ix = Math.max(rect.x, d.bounds.x);
+      const iy = Math.max(rect.y, d.bounds.y);
+      const iw = Math.min(rect.x + rect.width, d.bounds.x + d.bounds.width) - ix;
+      const ih = Math.min(rect.y + rect.height, d.bounds.y + d.bounds.height) - iy;
+      if (iw <= 0 || ih <= 0) continue;
+      const patch = source.thumbnail.crop({
+        x: Math.round((ix - d.bounds.x) * d.scaleFactor),
+        y: Math.round((iy - d.bounds.y) * d.scaleFactor),
+        width: Math.round(iw * d.scaleFactor),
+        height: Math.round(ih * d.scaleFactor),
+      });
+      patches.push({ dataUrl: patch.toDataURL(), dx: Math.round((ix - rect.x) * scale), dy: Math.round((iy - rect.y) * scale), dw: Math.round(iw * scale), dh: Math.round(ih * scale) });
+    }
+    png = await stitchPatches(patches, Math.round(rect.width * scale), Math.round(rect.height * scale));
+  }
   const file = buildScreenshotPath(settings.targetFolder, new Date());
   fs.mkdirSync(path.dirname(file), { recursive: true });
-  fs.writeFileSync(file, image.toPNG());
-  return file;
+  fs.writeFileSync(file, png);
+  return { file, displayId };
 }
 
 function openEditor(file: string, displayId?: number): void {
@@ -200,10 +246,10 @@ function registerIpc(): void {
     const res = await dialog.showOpenDialog({ properties: ['openDirectory', 'createDirectory'] });
     return res.canceled ? null : res.filePaths[0];
   });
-  ipcMain.handle('overlay:capture', async (_e, args: { rect: Rect; displayId: number; scaleFactor: number }) => {
-    const file = await captureAndSave(args.rect, args.displayId, args.scaleFactor);
+  ipcMain.handle('overlay:capture', async (_e, args: { rect: Rect; origin: { x: number; y: number } }) => {
+    const { file, displayId } = await captureAndSave({ x: args.rect.x + args.origin.x, y: args.rect.y + args.origin.y, width: args.rect.width, height: args.rect.height });
     overlayWin?.close();
-    openEditor(file, args.displayId);
+    openEditor(file, displayId);
     return file;
   });
   ipcMain.handle('overlay:close', () => overlayWin?.close());

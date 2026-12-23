@@ -5,8 +5,7 @@ const dimTop = $('dim-top'), dimBottom = $('dim-bottom'), dimLeft = $('dim-left'
 const selection = $('selection');
 const actions = $('actions');
 
-let scaleFactor = 1;
-let displayId = 0;
+let origin = { x: 0, y: 0 };
 let start: { x: number; y: number } | null = null;
 let current: Rect | null = null;
 let resumeAnchor: { x: number; y: number } | null = null;
@@ -86,7 +85,7 @@ window.addEventListener('mouseup', (e) => {
 
 $('btn-ok').addEventListener('click', () => {
   if (current && current.width >= 2 && current.height >= 2) {
-    void window.tinyshot.capture({ rect: current, displayId, scaleFactor });
+    void window.tinyshot.capture({ rect: current, origin });
   }
 });
 $('btn-redrag').addEventListener('click', () => {
@@ -101,8 +100,7 @@ window.addEventListener('keydown', (e) => {
 });
 
 window.tinyshot.onOverlayInit((args) => {
-  scaleFactor = args.scaleFactor;
-  displayId = args.displayId;
+  origin = args.origin;
   paint();
 });
 paint();

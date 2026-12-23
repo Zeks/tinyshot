@@ -27,9 +27,9 @@
 
 ## Q4 — Multi-monitor capture
 
-**Decision:** Only the monitor under the cursor.
+**Decision:** Overlay spans all displays (revised).
 
-**Implication:** One overlay window on the display containing the cursor at hotkey-press time. Rectangle cannot cross monitors (v1).
+**Implication:** One overlay window covering the union of all display bounds. Capture initiated on any screen; the rectangle may cross monitors. Capture stitches per-display patches (hidden canvas) when the rectangle intersects multiple displays; editor opens on the display containing the rectangle centre.
 
 ## Q5 — Rectangle-icon re-drag meaning
 
@@ -84,7 +84,7 @@ No installer, no auto-update in v1. Unzip and run; app starts in tray.
 | Q1 | Electron + Konva/Fabric (web canvas, for future collage) |
 | Q2 | Linux + Windows only; Windows 11 first |
 | Q3 | Default hotkey Ctrl+PrintScreen (rebindable in Settings) |
-| Q4 | Overlay only on monitor under cursor |
+| Q4 | Overlay spans all displays; cross-monitor rectangles stitched |
 | Q5 | Rectangle icon: single click resumes drag; top-left fixed, bottom-right follows cursor until release |
 | Q6 | Editor overwrites original PNG; close returns to tray |
 | Q7 | Separate Shapes (rect, ellipse) and Arrows (simple arrow) dropdowns |

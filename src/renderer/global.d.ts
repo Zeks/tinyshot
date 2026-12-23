@@ -5,7 +5,7 @@ export interface TinyshotApi {
   getSettings(): Promise<Settings>;
   saveSettings(s: Settings): Promise<Settings>;
   pickFolder(): Promise<string | null>;
-  capture(args: { rect: Rect; displayId: number; scaleFactor: number }): Promise<string>;
+  capture(args: { rect: Rect; origin: { x: number; y: number } }): Promise<string>;
   closeOverlay(): Promise<void>;
   listRecent(limit: number): Promise<string[]>;
   readImage(file: string): Promise<string>;
@@ -20,7 +20,7 @@ export interface TinyshotApi {
   clearStash(file: string): Promise<void>;
   copyImage(dataUrl: string): Promise<void>;
   readClipboard(): Promise<string | null>;
-  onOverlayInit(cb: (args: { scaleFactor: number; displayId: number }) => void): void;
+  onOverlayInit(cb: (args: { origin: { x: number; y: number } }) => void): void;
   onEditorInit(cb: (args: { file: string }) => void): void;
 }
 
