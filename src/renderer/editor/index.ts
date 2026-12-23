@@ -202,6 +202,7 @@ function wire(node: Konva.Node): void {
   });
   // Group drag: dragging one of several selected nodes moves them all together.
   node.on('dragstart', () => {
+    if (dragGroup) return; // first dragstart wins; the other node is a follower
     const sel = tr.nodes();
     dragGroup = sel.length > 1 && sel.includes(node) ? { leader: node, starts: new Map(sel.map((n) => [n, { x: n.x(), y: n.y() }])) } : null;
   });
