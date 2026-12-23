@@ -354,6 +354,21 @@ wrap.addEventListener('mousedown', (e) => {
 });
 window.addEventListener('mousemove', (e) => { if (dragStart && preview) updateDraw(stageCoords(e)); });
 window.addEventListener('mouseup', (e) => { if (dragStart && preview) finishDraw(stageCoords(e)); });
+// Ctrl-wheel zooms the stage around the cursor (clamped 25%-400%).
+const zoomLabel = $('zoomLabel') as HTMLSpanElement | null;
+wrap.addEventListener('wheel', (e) => {
+  if (!e.ctrlKey) return;
+  e.preventDefault();
+  const p = stageCoords(e);
+  const oldScale = stage.scaleX();
+  const newScale = Math.min(4, Math.max(0.25, oldScale * (e.deltaY < 0 ? 1.1 : 1 / 1.1)));
+  if (newScale === oldScale) return;
+  const anchor = { x: (p.x - stage.x()) / oldScale, y: (p.y - stage.y()) / oldScale };
+  stage.scale({ x: newScale, y: newScale });
+  stage.position({ x: p.x - anchor.x * newScale, y: p.y - anchor.y * newScale });
+  if (zoomLabel) zoomLabel.textContent = `${Math.round(newScale * 100)}%`;
+  layer.batchDraw();
+}, { passive: false });
 
 // Ctrl-drag on empty canvas: rubber-band multi-select, then drag the group together.
 let selStart: { x: number; y: number } | null = null;
@@ -453,7 +468,15 @@ widthInput.addEventListener('input', () => { widthValue.textContent = `${widthIn
 $('saveBtn').addEventListener('click', () => void saveCurrent());
 
 function exportDataUrl(): string {
+  // Export at native scale: undo any Ctrl-wheel zoom, then restore it.
+  const scale = stage.scaleX();
+  const pos = { x: stage.x(), y: stage.y() };
+  stage.scale({ x: 1, y: 1 });
+  stage.position({ x: 0, y: 0 });
   const dataUrl = stage.toDataURL({ x: 0, y: 0, width: stage.width(), height: stage.height(), pixelRatio: 1 });
+  stage.scale({ x: scale, y: scale });
+  stage.position(pos);
+  layer.batchDraw();
   const eraseRects = layer.children
     .filter((n: Konva.Node) => n !== tr && kindOf(n) === 'erase')
     .map((n: Konva.Node) => n.getClientRect({ relativeTo: stage }));
