@@ -156,6 +156,17 @@ Drag to move; corner handles resize keeping aspect; Delete removes the selected 
 
 **Implication:** The canvas is the union (bounding box) of all items on it. It grows when an item is moved/resized/pasted outside it, and shrinks when items are deleted or pulled back in. With a single screenshot, the canvas is exactly that screenshot — resizing the base resizes the canvas. Export uses this bounding box (items at negative/off-origin positions shift so the top-left of the union is the export origin).
 
+## Q18 — Code quality: modern, safe, tested at birth
+
+**Decision (verbatim):**
+> written code must adhere to modern standards and be safe. features must be tested at birth and regressions need to be avoided
+
+**Implications:**
+- Modern standards: TypeScript strict mode, current Electron/Node APIs, ESLint + Prettier, no `any` leaks, no deprecated APIs.
+- Safe: no unhandled promises, IPC validated at the boundary (renderer input never trusted in main), paths sanitized, no shell injection, context isolation + `nodeIntegration: false`.
+- Tested at birth: every feature lands with tests (unit for pure logic, integration/e2e for capture/overlay/editor flows) — a feature without a test is not done.
+- Regression avoidance: tests run on every commit; a fix lands with a failing-then-passing regression test; CI gate before merge.
+
 ## Still assumed (not yet asked)
 
 - `hhmmss` = 24-hour local time; default target folder = `Pictures/Screenshots` (to confirm)
