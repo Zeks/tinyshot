@@ -12,4 +12,6 @@ function copyDir(src, dest) {
 }
 
 copyDir('src/renderer', 'dist/renderer');
+// Konva UMD global for the editor (loaded via <script src="konva.js">).
+cpSync('node_modules/konva/konva.js', 'dist/renderer/editor/konva.js');
 console.log('assets copied');
