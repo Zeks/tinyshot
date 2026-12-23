@@ -257,27 +257,39 @@ stage.on('mousedown', () => {
   if (tool === 'select') return;
   const p = pointerPos();
   dragStart = p;
-  preview = new KonvaGlobal.Rect({ x: p.x, y: p.y, width: 0, height: 0, fill: 'rgba(26,127,55,0.25)', stroke: '#1a7f37' });
+  // Arrows preview as a live arrow; other tools as a translucent rect.
+  preview = tool === 'arrow'
+    ? new KonvaGlobal.Arrow({ points: [p.x, p.y, p.x, p.y], stroke: color(), strokeWidth: strokeWidth(), pointerLength: 12, pointerWidth: 12 })
+    : new KonvaGlobal.Rect({ x: p.x, y: p.y, width: 0, height: 0, fill: 'rgba(26,127,55,0.25)', stroke: '#1a7f37' });
   layer.add(preview as Konva.Shape);
 });
 stage.on('mousemove', () => {
   if (!dragStart || !preview) return;
-  const r = normalizeRect(dragStart.x, dragStart.y, pointerPos().x, pointerPos().y);
-  preview.position({ x: r.x, y: r.y });
-  preview.width(r.width);
-  preview.height(r.height);
+  const p = pointerPos();
+  if (preview instanceof KonvaGlobal.Arrow) {
+    preview.points([dragStart.x, dragStart.y, p.x, p.y]);
+  } else {
+    const r = normalizeRect(dragStart.x, dragStart.y, p.x, p.y);
+    preview.position({ x: r.x, y: r.y });
+    preview.width(r.width);
+    preview.height(r.height);
+  }
   layer.batchDraw();
 });
 stage.on('mouseup', () => {
   if (!dragStart || !preview) return;
-  const r = normalizeRect(dragStart.x, dragStart.y, pointerPos().x, pointerPos().y);
+  const end = pointerPos();
+  const start = dragStart;
+  const r = normalizeRect(start.x, start.y, end.x, end.y);
   preview.destroy();
   preview = null;
   dragStart = null;
   if (r.width < 3 || r.height < 3) return;
   if (tool === 'text') { startTextEdit(r); return; }
   const kind = tool as Exclude<Tool, 'select' | 'text'>;
-  const node = makeNode(kind, r);
+  const node = kind === 'arrow'
+    ? new KonvaGlobal.Arrow({ points: [start.x, start.y, end.x, end.y], stroke: color(), strokeWidth: strokeWidth(), pointerLength: 12, pointerWidth: 12, draggable: true })
+    : makeNode(kind, r);
   tag(node, kind);
   wire(node);
   layer.add(node as Konva.Shape);
@@ -312,6 +324,8 @@ function setTool(t: Tool): void {
     b.classList.toggle('active', on);
     if (b.hasAttribute('aria-pressed')) b.setAttribute('aria-pressed', String(on));
   });
+  // While a draw tool is active, pressing on an item must draw, not drag it.
+  layer.children.forEach((n: Konva.Node) => { if (n !== tr && n !== preview) n.draggable(t === 'select'); });
 }
 document.querySelectorAll<HTMLButtonElement>('#toolbar [data-tool]').forEach((b) => {
   if (b.id === 'shapeMain') return; // split-button main has its own handler (last shape)
