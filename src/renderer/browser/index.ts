@@ -97,27 +97,64 @@ async function loadGrid(): Promise<void> {
   renderGrid();
 }
 
-function renderGrid(): void {
+// Windowed rendering: only the first batch (viewport + overscan rows) exists
+// in the DOM; scrolling appends the next batch. Thumbnails decode in main,
+// so they go through a concurrency-limited queue sorted by distance to the
+// viewport centre — visible thumbnails first, then the nearest below.
+let renderedCount = 0;
+let thumbQueue: HTMLImageElement[] = [];
+let thumbActive = 0;
+let thumbGen = 0;
+
+function batchSize(): number {
+  const cols = Math.max(1, Math.floor((gridEl.clientWidth - 24) / (thumbPx + 12)));
+  const rowH = thumbPx * 0.625 + 36; // 16/10 thumbs + label/padding
+  const rows = Math.ceil(gridEl.clientHeight / rowH) + 2; // + overscan
+  return Math.min(200, Math.max(24, cols * rows));
+}
+
+function pumpThumbs(): void {
+  const centre = gridEl.getBoundingClientRect();
+  const cy = centre.top + centre.height / 2;
+  thumbQueue.sort((a, b) => {
+    const d = (img: HTMLImageElement): number => {
+      const r = img.getBoundingClientRect();
+      return Math.abs(r.top + r.height / 2 - cy);
+    };
+    return d(a) - d(b);
+  });
+  while (thumbActive < 3 && thumbQueue.length) {
+    const img = thumbQueue.shift()!;
+    const gen = thumbGen;
+    thumbActive++;
+    void window.tinyshot.browserThumb({ file: img.dataset.file!, width: thumbPx }).then((src) => {
+      thumbActive--;
+      if (gen === thumbGen && src && img.isConnected) img.src = src;
+      pumpThumbs();
+    }).catch(() => { thumbActive--; pumpThumbs(); });
+  }
+}
+
+function resetGrid(): void {
+  thumbGen++;
+  thumbQueue = [];
+  thumbActive = 0;
+  renderedCount = 0;
   gridEl.replaceChildren();
   emptyEl.hidden = files.length > 0;
-  const io = new IntersectionObserver((entries) => {
-    for (const e of entries) {
-      if (!e.isIntersecting) continue;
-      io.unobserve(e.target);
-      const img = e.target as HTMLImageElement;
-      void window.tinyshot.browserThumb({ file: img.dataset.file!, width: thumbPx }).then((src) => {
-        if (src) img.src = src;
-      });
-    }
-  }, { root: gridEl, rootMargin: '200px' });
-  for (const file of files) {
+}
+
+function appendBatch(): void {
+  if (renderedCount >= files.length) return;
+  const slice = files.slice(renderedCount, renderedCount + batchSize());
+  renderedCount += slice.length;
+  for (const file of slice) {
     const cell = document.createElement('div');
     cell.className = 'cell';
     cell.dataset.file = file;
     const img = document.createElement('img');
     img.dataset.file = file;
     img.alt = file.split(/[\\/]/).pop() ?? '';
-    img.loading = 'lazy';
     const name = document.createElement('div');
     name.className = 'name';
     name.textContent = img.alt;
@@ -125,8 +162,32 @@ function renderGrid(): void {
     cell.addEventListener('click', (e) => clickCell(file, e));
     cell.addEventListener('dblclick', () => void window.tinyshot.browserOpen(file));
     gridEl.appendChild(cell);
-    io.observe(img);
+    thumbQueue.push(img);
   }
+  pumpThumbs();
+}
+
+/** Append batches until the viewport + overscan is filled (layout is
+ *  stable: placeholder images have a fixed aspect-ratio). */
+function fillViewport(): void {
+  while (renderedCount < files.length && gridEl.scrollHeight - gridEl.scrollTop <= gridEl.clientHeight + 500) {
+    appendBatch();
+  }
+}
+
+let scrollRaf = 0;
+gridEl.addEventListener('scroll', () => {
+  if (scrollRaf) return;
+  scrollRaf = requestAnimationFrame(() => {
+    scrollRaf = 0;
+    if (gridEl.scrollTop + gridEl.clientHeight >= gridEl.scrollHeight - 500) fillViewport();
+  });
+});
+
+function renderGrid(): void {
+  resetGrid();
+  gridEl.scrollTop = 0;
+  fillViewport();
 }
 
 function clickCell(file: string, e: MouseEvent): void {

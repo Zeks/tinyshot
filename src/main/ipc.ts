@@ -236,12 +236,19 @@ function registerBrowserIpc(state: AppState, deps: IpcDeps): void {
     if (target !== root && !target.startsWith(root + path.sep)) return [];
     return listPngs(target);
   });
+  const thumbCache = new Map<string, string>();
   ipcMain.handle('browser:thumb', (_e, args: { file: string; width: number }) => {
+    const width = Math.min(600, Math.max(40, Math.round(args.width) || 180));
+    const key = `${args.file}|${width}`;
+    const hit = thumbCache.get(key);
+    if (hit) return hit;
     if (!fs.existsSync(args.file)) return null;
     const img = nativeImage.createFromPath(args.file);
     if (img.isEmpty()) return null;
-    const width = Math.min(600, Math.max(40, Math.round(args.width) || 180));
-    return img.resize({ width }).toDataURL();
+    const dataUrl = img.resize({ width }).toDataURL();
+    if (thumbCache.size > 500) thumbCache.clear();
+    thumbCache.set(key, dataUrl);
+    return dataUrl;
   });
   ipcMain.handle('browser:open', (_e, file: string) => {
     if (typeof file === 'string' && fs.existsSync(file)) deps.openEditor(file);
