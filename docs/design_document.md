@@ -1,0 +1,512 @@
+# TinyShot — Design Document
+
+> **This is the design document.** `docs/tinyshot-decisions.md` is the historical
+> Q-log it was recreated from; when they disagree, **this document wins** until
+> a new decision supersedes it. Per `AGENTS.md`, read this before starting any
+> work, and update it in the same commit as any change, introduction, or
+> removal of a direction or feature.
+>
+> Baseline: `master` @ `42df014` (2026-12-25), 126 commits.
+> Recreated from: the Q-log (`7344b77`…`122f074`), every code commit that
+> changed behaviour, and the code itself at baseline. Where code and a
+> recorded decision disagree, the disagreement is stated explicitly — do not
+> silently "fix" either side.
+
+## How to read this document
+
+- **Decided** — the user chose it (verbatim wording quoted where given).
+  Treat as binding; do not reverse it from code or taste.
+- **Decided (Recommended)** — an agent recommendation the user accepted by
+  committing it. Binding, but weaker than a verbatim decision.
+- **Revised** — a decision replaced by a later one. The old text is kept only
+  where it explains the change.
+- **Code-only** — behaviour exists in code/commits but was never explicitly
+  recorded. It is the de-facto decision until the user confirms or changes it;
+  flag it as such, do not present it as a user decision.
+- **Assumed** — still not asked. Code may already embody a guess; do not
+  treat the guess as decided.
+- **Evidence** — `file:line` at baseline, plus the commit(s) that introduced
+  the behaviour. Evidence proves what the code does, not what was decided.
+
+---
+
+## 1. Product intent
+
+TinyShot is a personal, tray-resident screenshotter for Windows 11 first
+(Linux later, no macOS). Press a global hotkey, drag a region, and annotate /
+collage the capture in a canvas editor before it is saved — without ever
+altering the pristine original.
+
+The driving constraint, in the user's words (`7344b77`, Q1):
+
+> tech must support canvas extension later since I want to compose multiple
+> screenshots from something line a flow element on the bottom of the post
+> screenshot window keeping the recent screenshots for grabbing them and
+> collaging
+
+So the editor is not a one-shot annotator: it is a collage canvas fed by a
+recent-screenshots **flow strip** below it, where a screenshot can be put up,
+copied, and dropped onto another canvas as a separate draggable element.
+
+**Status:** Decided. **Evidence:** flow strip in `src/renderer/editor/index.html`
+and `persistence.ts`; collage paste in `clipboard.ts`.
+
+---
+
+## 2. Decision register
+
+| # | Decision | Status |
+|---|---|---|
+| Q1 | Electron + Konva (not Fabric) | Decided; narrowed by code |
+| Q2 | Windows 11 first; Linux later; no macOS | Decided |
+| Q3 | Default hotkey `Ctrl+PrintScreen`, rebindable | Decided; warn-if-taken only in console |
+| Q4 | Capture spans all displays, stitched | Revised: one window → one window per display |
+| Q5 | Re-drag: single click on rectangle icon | Decided; top-left fixed — **contradicted** (see Q5) |
+| Q6 | Save behaviour | **Superseded** by Q28 |
+| Q7 | Shapes/Arrows dropdowns, rect/ellipse/simple arrow only | Decided; Arrows is a button, not a dropdown |
+| Q8 | Erase = drag rectangle → transparent | Decided |
+| Q9 | Blur = Gaussian, radius 8px | Revised (was pixelate) |
+| Q10 | Portable exe only; no installer, no auto-update | Decided |
+| Q11 | Flow click replaces the single canvas; state preserved per file | Decided |
+| Q12 | `Ctrl+C` copies the current edited canvas | Decided; flow `Ctrl+C` refined by Q35 |
+| Q13 | Paste at native size, top-left at cursor | Decided |
+| Q14 | Flow: recent 100, size slider below it | Decided; order/thumbs refined by Q27/Q35 |
+| Q15 | Pasted elements: drag, corner resize (keep aspect), Delete | Decided |
+| Q16 | **Every** item draggable, resizable, deletable; blur/erase non-destructive | Decided |
+| Q17 | Canvas accommodates all elements | Revised repeatedly; see §5 |
+| Q18 | Modern, safe, tested-at-birth code | Decided |
+| Q19 | Performance optimality unless complexity explodes | Decided |
+| Q20 | npm supply-chain safety is paramount | Decided |
+| Q21 | Code cleanliness is a first-class concern | Decided |
+| Q22 | Push only on user request | Decided |
+| Q23 | Feature branches; ask before merging | Decided |
+| Q24 | Canvas format versioning, Major-only breaking | Decided |
+| Q25 | External pastes become `uploads/` refs | Decided |
+| Q26 | Screenshot browser window | Decided; refined by Q37 |
+| Q27 | Browser arrivals join the flow only on first edit | Decided |
+| Q28 | Originals untouched; `_canvas` + scene; auto-save; Save As | Code-only (supersedes Q6) |
+| Q29 | Frozen snapshot + real cursor bitmap | Code-only |
+| Q30 | Initial stage 1.5× clamped 1500–6000; 6000px cap | Code-only (revises Q17) |
+| Q31 | View memory per file; stage size in scene | Code-only |
+| Q32 | Undo/redo, zoom 25–400%, Fit/100%, Shift-drag pan | Code-only |
+| Q33 | Text growth; sticky tools until Esc | Code-only |
+| Q34 | Group drag, multi-select, `Ctrl+A` | Code-only |
+| Q35 | Flow copy = canvas; live thumbs; click to open | Code-only |
+| Q36 | Durability: unique captures, atomic queued saves, close-flush | Code-only |
+| Q37 | Browser delete/permanent delete, Ctrl+wheel thumbs | Code-only |
+| Q38 | Process: design document updated in the same commit | Decided (`42df014`) |
+
+---
+
+## 3. Platform, stack & distribution
+
+### Q1 — Electron + Konva
+**Decision:** Electron + Konva/Fabric (Recommended), narrowed by code to
+**Konva only**. `package.json` has a single runtime dependency,
+`konva 9.3.22`; Konva is loaded as a UMD global with a type-only import
+(`1f1fe76`, `src/renderer/editor/context.ts`). Renderer code compiles as ES
+modules; main/preload as CommonJS.
+
+### Q2 — Windows 11 first
+**Decision:** Linux and Windows only; Windows 11 first. No macOS. Linux
+(X11 vs Wayland) is deferred until Windows 11 works and must not block v1.
+**Current state:** Windows-only in practice — the cursor grabber is a
+PowerShell/Win32 daemon (`src/main/cursor.ts`), distribution is
+`electron-builder --win portable` (`package.json:12`). No Linux work exists.
+
+### Q10 — Portable exe only
+**Decision:** Portable zip/exe only. No installer, no auto-update in v1.
+Unzip and run; the app starts in the tray and stays there on
+`window-all-closed` (`src/main/index.ts:50-52`). **Evidence:**
+`npm run dist` → `electron-builder --win portable`, output `release/`,
+`appId com.tinyshot`, version `0.1.0`. No zip target exists (exe only).
+
+### Q3 — Default hotkey
+**Decision:** `Ctrl+PrintScreen` (`ctrl+printscreen`), rebindable in Settings
+by pressing keys. **Current state:** default in `src/shared/settings.ts:14`;
+registered once at startup, re-registered on Settings save
+(`src/main/state.ts:69-72`, `src/main/ipc.ts:22-25`). Rebinding captures the
+first `keydown` (physical `Key*`/`Digit*` for layout independence;
+`src/renderer/settings/index.ts:12-31`). **Gap:** "warn if already taken" is
+only a `console.warn` on registration failure — no UI warning. A second
+hotkey press while the overlay is open is ignored
+(`src/main/windows.ts:78`).
+
+---
+
+## 4. Capture
+
+### Q4 — Multi-monitor capture (revised twice)
+**Original:** only the monitor under the cursor. **Revised (`31bc2f3`):**
+overlay spans all displays; rectangles may cross monitors; capture stitches
+per-display patches; the editor opens on the display containing the
+rectangle centre. **Revised again by code (`34cbdf0`):** there is **one
+overlay window per display** (frameless, `alwaysOnTop: 'screen-saver'`,
+non-resizable/movable), not one spanning window — mixed sizes/DPI made a
+single window unreliable. Mouse events are broadcast between windows in
+virtual-screen coordinates; each window paints its local slice
+(`src/main/windows.ts:79-109`, `src/main/ipc.ts:56-58`,
+`src/renderer/overlay/index.ts:112-165`). Stitching still applies on accept:
+per-display intersections are cropped from the snapshots and stitched on a
+hidden canvas at the max `scaleFactor` of the intersecting displays
+(`src/main/capture.ts:97-145`).
+
+### Q29 — Frozen snapshot + real cursor (Code-only)
+**Decision (by commit):** at the hotkey, freeze the displays first, then let
+the user drag on a static snapshot. The cursor is recorded at hotkey time
+with its real Win32 bitmap (`GetCursorInfo`/`GetIconInfo`/`GetDIBits` via a
+persistent PowerShell daemon warmed at startup; one-shot fallback, 10s
+timeout, `src/main/cursor.ts:22-28,143-243`), composited on demand. Overlay
+windows are created hidden and shown only after capture completes, so they
+are not photographed (`src/main/windows.ts:77-109`). Monochrome cursors
+(I-beam) are composited with `mix-blend-mode: difference` so they read
+black on white (`ff1d26a`, `aca035e`). The cursor arrow is drawn at true OS
+size — a 12×19 glyph in a 32px bitmap (`c2605dd`). A `➤` toggle in the
+overlay shows/hides the cursor in the final screenshot and persists
+`captureWithCursor` (default on) immediately (`src/renderer/overlay/index.ts:167-171`).
+Accept falls back to a live capture if a display snapshot is missing
+(`src/main/capture.ts:101-115`).
+
+### Q5 — Re-drag (rectangle icon)
+**Decision (verbatim):** "clicking rectangle icon resumes the drag mode,
+edges snap to cursor and follow it until mouse is released again. rectangle
+reacts to SINGLE click". Single click on `▭` resumes drag mode; no
+press-and-drag on the icon. **Follow-up decision:** bottom-right follows the
+cursor, top-left stays fixed. **Contradiction in code:** the resume anchor
+is the *current normalized top-left*, and `mousemove` re-normalizes from it
+(`src/renderer/overlay/index.ts:96,123-131`), so dragging up/left moves the
+top-left too. The control block hides while re-dragging (`5de51d0`).
+Minimum rectangle is **2×2px** (Code-only; `src/renderer/overlay/index.ts:173-177`).
+
+### Capture → file
+**Decision (by commit, Q36):** accepting saves atomically as
+`<target>/screenshots/YYYYMMDD/YYYYMMDD_hhmmss_mmm-<6hex>.png` — local time,
+24-hour, unique suffix re-rolled on collision (`src/main/capture.ts:146-154`,
+`src/shared/naming.ts:19-22`). The editor opens 1100×800, centred/clamped
+on the display containing the rectangle centre (fallback: primary)
+(`src/main/windows.ts:132-169`). `✕` or `Esc` cancels and clears snapshots
+(`src/renderer/overlay/index.ts:184-187`).
+
+### Settings & tray (Code-only details)
+Settings persist to `userData/settings.json` with per-field validation and
+fallbacks (`src/shared/settings.ts:21-32`). Defaults: hotkey
+`ctrl+printscreen`, target `~/Pictures/Screenshots`, flow thumb 120,
+cursor on. The Settings UI has only hotkey, folder, flow slider, and Save —
+**no cursor toggle** (overlay only) and **no start-on-login** (none exists).
+The tray menu is: Open Editor, Browse Screenshots, Open Screenshots Folder,
+Settings, Quit (`src/main/windows.ts:7-43`).
+
+---
+
+## 5. The editor and the canvas
+
+### Q17 — Canvas accommodates all elements (revised repeatedly)
+**Decision (verbatim):** "canvas always tries to accomodate all elemetnts
+on it, if there's just one screenshot - it will resize with the screenshot".
+**Current model (by commit):** the stage is rooted to an **invisible 1×1
+anchor** on its own layer (`listening:false`,
+`src/renderer/editor/context.ts:130-134`). The screenshot opens as an
+ordinary draggable element, centred on the anchor. Dragging/resizing any
+element grows the stage **symmetrically** around the anchor — stage grows
+by twice the overflow, every node (anchor included) shifts by the overflow,
+the anchor stays at the centre, nothing is pinned or clipped; growth keeps
+a 20px pad and is live (`dragmove`/`transformmove`, `5971c09`, `d65b152`).
+The stage **never shrinks**; `Ctrl+C` and save export only the bounding box
+of the live elements, anchor excluded. **Superseded numbers:** the Q-log
+said "at least 3×"; code (`c46a7a4`, `src/shared/geometry.ts:38-52`) opens
+at **1.5× the screenshot, clamped to [1500, 6000] per dimension** (Q30).
+Draw tools may start outside the canvas; the canvas grows to fit
+(`e321c22`). The 6000px square is a hard cap — no element border may cross
+it (`7deb595`, `src/shared/geometry.ts:38-41,64-76`); the editable area is
+shown with a checkerboard.
+
+### Q31 — View memory (Code-only)
+**Decision (by commit):** each file remembers its pan/zoom as left
+(scale, position, wrap scroll) and is restored on switching back in the
+flow; a first open centres in the viewport (`c46a7a4`,
+`src/renderer/editor/context.ts:23-24`). **In-memory only** — nothing
+persists across relaunch. Stage size is serialized with the scene so
+repeated flow switches do not drift (`d6c5502`).
+
+### Q16 — Every item is draggable, resizable, deletable
+**Decision (verbatim):** "every item on the canvas needs to be draggable,
+resizable and deletable". Applies to the base screenshot, shapes, arrows,
+text, blur, erase, and pasted screenshots. All are selectable Konva nodes
+with a corner-only Transformer (`rotateEnabled:false`, no rotation);
+`Delete`/`Backspace` removes the selection (`src/renderer/editor/context.ts:135-139`,
+`src/renderer/editor/index.ts:64-70`). Blur and erase are
+**non-destructive region objects**: blur is a Gaussian patch of the base,
+re-patched on `dragend`/`transformend`; erase regions are cleared only at
+export (`src/renderer/editor/scene.ts:20-42`,
+`src/renderer/editor/viewport.ts:301-313`). Pasted screenshots and the base
+keep aspect on corner resize (`keepRatio`); shapes, arrows, and text resize
+freely (`src/renderer/editor/tools.ts:19,184`). Clicking empty canvas
+deselects, so `Ctrl+C` then copies the whole canvas (`eb149c5`).
+
+### Q7 — Draw shapes set
+**Decision (verbatim):** "shapes and arrows need to be separate dropdowns.
+for now rect and ellipse, simple arrow in its own dropdown". No
+line/freehand/highlighter in v1. **Current state:** tools are exactly
+`select | rect | ellipse | arrow | blur | text | erase`
+(`src/renderer/editor/types.ts:3`). Shapes is a split button (main action =
+last shape, chevron = rect/ellipse menu); arrow, blur, text, and erase are
+separate buttons — Arrows is a button, not a dropdown. Keys use physical
+`e.code`: `V/R/O/A/B/T/E` (`src/renderer/editor/tools.ts:291-297`). Arrows
+preview live and draw tools suppress node dragging (`e867b7d`); an arrow
+needs drag length ≥ 3 (others need width **and** height ≥ 3), head 12×12
+(`652ebba`, `src/renderer/editor/tools.ts:41,171-173`). Arrow bounds are
+computed from the true head polygon, not `Konva.getClientRect()`, so
+vertical/steep arrows are not cut by crops (`652ebba`,
+`src/shared/geometry.ts:78-110`). Defaults: colour `#ff0000`, stroke 1–20px
+(default 4) — Code-only (`src/renderer/editor/index.html:52-59`).
+
+### Q8 — Erase
+**Decision:** drag a rectangle → that area becomes PNG alpha (transparent).
+No brush in v1.
+
+### Q9 — Blur (revised)
+**Decision:** Gaussian blur, radius **8px** (`filter: blur`), applied as a
+copy of the base image — originally pixelate/mosaic (`2e2bb8a`,
+`src/renderer/editor/scene.ts:20,75`).
+
+### Q33 — Text growth & sticky tools (Code-only)
+**Decision (by commit):** drag an area to place text; font size = dragged
+height (min 8px, `src/shared/geometry.ts:33-36`); blinking caret. The box
+is right-anchored: width follows the longest line (`measureText`), never
+wraps, never shrinks below the drag; height follows `scrollHeight`. Plain
+`Enter` commits; **only `Shift+Enter` adds a line** (`77efde5`, `5553e02`,
+`src/renderer/editor/tools.ts:54-103`). Draw tools are **sticky until
+`Esc`**: after finishing a stroke, or committing text, the tool is
+re-applied so the next drag draws again; `Esc` cancels a mid-draw preview
+(keeping the tool) or otherwise resets to `select`
+(`ab036bd`, `src/renderer/editor/tools.ts:111-124,186-190,298-312`).
+
+### Q32 — Undo/redo, zoom, pan (Code-only)
+**Decision (by commit):** undo/redo covers every canvas action
+(snapshot-based `UndoStack`, cap **100**; `Ctrl+Z` / `Ctrl+Shift+Z` /
+`Ctrl+Y`, `739a7d0`, `src/renderer/shared/undoStack.ts:12-16`). `Ctrl`+wheel
+zooms **25–400%** in 1.1 steps around the cursor, keeping
+`stage.position` 0 and compensating via wrap scroll (`ba52873`, `2eb287c`,
+`src/renderer/editor/viewport.ts:338-356`). **Shift-drag pans** the canvas
+grab-style (capture phase, `2b2b2a0`). Fit (`Ctrl+0`) and 100% (`Ctrl+1`)
+buttons exist (`ce00e61`). *Known defect, not a decision:* Fit uses
+`max(availW/width, availH/height)` rather than `min`, so the larger
+dimension may overflow (`src/renderer/editor/viewport.ts:247`).
+
+### Q34 — Group drag & multi-select (Code-only)
+**Decision (by commit):** new items are auto-selected; `Ctrl`-drag on empty
+canvas rubber-band multi-selects; group drag uses the Transformer's
+built-in multi-node proxy (no manual sync; `66f500e`, `037b47a`). `Ctrl+A`
+selects all live nodes and clears the flow selection (`8e3489e`). `Ctrl`/
+`Cmd`-click toggles selection; `Delete` removes the selection.
+
+---
+
+## 6. Flow, clipboard & paste
+
+### Q11 — Flow "put up" = replace current canvas
+**Decision:** clicking a flow item swaps the single editor canvas to that
+screenshot; the previous canvas is saved in state and returns when its
+flow item is clicked again. One editor window. **Current state:** plain
+click selects **and** opens (replacing the current canvas); `Ctrl`/`Shift`-
+click only selects (range via anchor); `Enter` opens, `Ctrl+C` copies,
+`Delete`/`Backspace` scraps (`src/renderer/editor/persistence.ts:260-275,344-347`,
+`src/renderer/editor/index.ts:59-63`). Flow thumbnails open on **click, not
+dblclick** (`a1a3852` — recorded in `docs/writing_tests.md:115-127`).
+
+### Q12 / Q13 — What `Ctrl+C` copies; paste placement
+**Decision:** `Ctrl+C` copies the **current edited canvas** — flattened PNG
+exactly as it looks now, annotations and pasted elements included, cropped
+to the live bounds. Paste drops at **native size, aspect kept, top-left at
+the current cursor** (off-canvas cursor: centred). **Current state:**
+editor `Ctrl+C` also writes a TinyShot iTXt chunk (draw instructions +
+UUID) and a custom `application/x-tinyshot-scene` clipboard format
+(`23d70ba`, `src/renderer/editor/clipboard.ts:35-52`,
+`src/main/ipc.ts:196-209`). `Ctrl+Shift+V` forces a pixel-only paste.
+**Flow `Ctrl+C` refinement (Q35):** copies the **edited canvas** (flushing
+the live canvas first), not the original; the pristine screenshot has its
+own "Copy original" menu entry (`8e3489e`).
+
+### Q14 — Flow contents (refined)
+**Decision (verbatim):** "recent 100 scrollable. size of the elements in
+the flow is settable with a slider below it (it scales as needed) and
+enlarges the flow relative to canvas vertically". **Current state:** the
+flow lists the recent **100**, ordered by **freshness** = max mtime of
+original, `_canvas.png`, and scene JSON, descending
+(`src/main/capture.ts:161-200`). The slider below the flow (40–400px, step
+10, default 120) sets thumbnail **height**; width follows true aspect
+(`f6427e1`); enlarging the flow shrinks the canvas area. **Gaps:** the
+editor slider only mutates in-memory state — it is never saved (the
+Settings slider is, on Save). The open file's tile mirrors the live
+`Ctrl+C` crop, refreshed on every canvas action (120ms debounce)
+(`f6427e1`, `src/renderer/editor/persistence.ts:43-83`).
+
+### Q25 — External pastes become uploads
+**Decision:** a paste with no usable TinyShot meta (external app, breaking
+Major, or `Ctrl+Shift+V`) is converted in main via `editor:saveUpload`:
+pixels are written to `uploads/YYYYMMDD/upload_YYYYMMDD_hhmmss[_unique].png`
+(unique ms+random suffix, atomic) with a `TinyShot` iTXt chunk carrying a
+single self-referencing `{format:2, items:[paste{ref: itself}]}`, and the
+editor rebuilds a `paste` node by ref (no base64 blob in the scene).
+`refCandidates`/`resolveRef` search `uploads/` and `scrap/uploads/` after
+`screenshots/`. Inline `src` paste remains only if the upload write fails
+(`be913dc`, `src/main/ipc.ts:94-112`).
+
+---
+
+## 7. Persistence & formats
+
+### Q28 — Save model (Code-only; supersedes Q6)
+**Decision (by commit):** the original PNG is **never altered**. Edits
+auto-save (500ms debounce, `scheduleAutoSave`) and `Ctrl+S` write
+`<stem>_canvas.png` (flattened) and `<stem>_canvas.json` (scene) under
+`canvases/YYYYMMDD/` beside the original's date folder, each atomically,
+through a queued save (`f05cb4a`, `ce00e61`, `7f4d8ab`,
+`src/renderer/editor/persistence.ts:85-104`). Closing the editor flushes
+the pending save (main waits up to 3s for `editor:flushed`) and returns to
+the tray. **Save As…** (`Ctrl+Shift+S`) writes the flattened PNG only, to a
+chosen file — no scene (`5209662`). On open, priority is: in-memory state
+→ scene JSON → breaking-Major preserve → flattened `_canvas.png` as a
+single `src` base → pristine original. **Revert to original** stashes the
+scene in `temp/<stem>_canvas.json` and deletes the canvas; **Restore**
+reads the stash. Stashes are wiped on app start.
+
+### Q24 — Canvas format versioning (semver)
+**Decision:** every durable canvas (`<stem>_canvas.json`), stash, and
+clipboard payload carries `{format: 2, appVersion, savedAt, stage, items}`.
+Compatibility is by **Major only**: Minor/Patch drift in either direction
+(and legacy unversioned `{v:1}` / bare-array files) loads as a best-effort
+approximation — unknown kinds/fields dropped, missing/invalid fields
+defaulted. A different Major is truly breaking: the scene JSON and
+flattened PNG are preserved as `<stem>_canvas.<writtenVersion>.json/.png`,
+a red banner names both versions, and the pristine original opens as a
+fresh canvas instance (`ddb9d23`, `src/shared/canvasFormat.ts:20-29`).
+
+### Q36 — Durability (Code-only)
+**Decision (by commit):** unique captures (ms+hex suffix), atomic queued
+saves, close-flush, and an open generation token so a stale async open
+cannot overwrite a newer one (`7f4d8ab`). Delete moves screenshot +
+`_canvas.png` + `_canvas.json` to `scrap/screenshots|canvases/…` (dedup
+`-N` suffixes) and removes the `temp/` stash (`b3316f5`,
+`src/main/ipc.ts:164-181`).
+
+### Naming & layout (Code-only, except Q24/Q25)
+```
+<target>/                       default: ~/Pictures/Screenshots
+  screenshots/YYYYMMDD/YYYYMMDD_hhmmss[_mmm-hex].png   pristine originals
+  canvases/YYYYMMDD/<stem>_canvas.{png,json}           edited canvases
+  uploads/YYYYMMDD/upload_YYYYMMDD_hhmmss[_unique].png external pastes (Q25)
+  scrap/screenshots|canvases/YYYYMMDD/…                deleted (dedup -N)
+  temp/<stem>_canvas.json                              revert stashes, wiped at start
+```
+Legacy flat screenshots (no `screenshots/` segment) resolve with the
+containing directory as the target (`src/shared/naming.ts:68-89`);
+`1ba781e` makes them resolve from the browser and stay in the flow after
+relaunch.
+
+---
+
+## 8. The screenshot browser
+
+### Q26 — Screenshot browser window (refined)
+**Decision:** a separate `TinyShot Browser` window (tray + editor
+`Browse…`, singleton). Left: scrollable folder tree (PNG-bearing dirs
+only, `canvases`/`temp` pruned, recursive PNG counts, top-level expanded).
+Right: scrollable grid of PNGs only (JSON never shown), newest first,
+thumbnails resized in main via `nativeImage` in windowed batches
+(viewport + overscan only, one batch per scroll) through a concurrency-3
+queue sorted by distance to the viewport centre, so visible thumbnails
+decode first. Thumbnail width adjustable 40–600px (localStorage).
+**Double-click** opens the canvas; `Ctrl+C` (click / Ctrl+click /
+Shift+click selection) writes pixels of the first selection plus a
+draw-instruction payload of all selections as `paste` refs, so `Ctrl+V`
+in any canvas rebuilds them by reference (`f454f84`, `9cb5499`,
+`src/main/browser.ts`, `src/renderer/browser/index.ts`).
+
+### Q27 — Browser arrivals join the flow only when edited
+**Decision:** only browser arrivals promote, and only on first *edit*
+(`scheduleAutoSave`, before the 500ms debounce), via a `viaBrowser` flag
+threaded `browser:open` → `editor:init` → `openFile`; flow/capture/tray
+opens clear it. Merely opening a browser file never reorders the flow
+(`6cd42b6`, `122f074`).
+
+### Q37 — Browser delete & zoom (Code-only)
+**Decision (by commit):** `Delete`/`Backspace` scraps live files; deleting
+an already-scrapped file (trash-can badge) deletes it **permanently**
+(confirm unless `Shift`) (`edebdc0`). `Ctrl`+wheel zooms thumbnails
+(`2ce3d10`). The tree keeps its expansion across scrap reloads
+(`65cd839`). The synthetic root is "Everything (incl. scrap)"; `scrap/`
+is a normal tree node.
+
+---
+
+## 9. Quality & process
+
+### Q18 — Modern, safe, tested at birth
+**Decision (verbatim):** "written code must adhere to modern standards and
+be safe. features must be tested at birth and regressions need to be
+avoided". Implications: TypeScript strict, current Electron/Node APIs,
+IPC validated at the boundary, paths sanitized, no shell injection,
+context isolation + `nodeIntegration: false`; every feature lands with
+tests (unit for pure logic, e2e for capture/overlay/editor flows); a fix
+lands with a failing-then-passing regression test. *Gap:* no ESLint /
+Prettier config, no CI gate exists in the repo.
+
+### Q19 — Performance, unless complexity explodes
+**Decision (verbatim):** "when it doesn't lead to explosive complexity
+growth optimality of perfomance needs to be achieved". Prefer the
+performant approach when it costs little (parallel display capture,
+windowed thumbnail batches, live-crop flow thumbs); accept the simpler
+approach when optimizing would blow up complexity.
+
+### Q20 — npm supply-chain safety
+**Decision (verbatim):** "google for recent npm security vulnerabilities
+before installing things. record it. my safety is paramount". Recorded in
+`docs/npm-security.md` (checked 2026-12-23): exact pins + committed
+lockfile, `ignore-scripts=true` with a committed allowlist, ≥ 3-day
+version cooldown, `npm ci` + `npm audit` gate before any dependency
+commit. *Drift:* `package.json` now pins `electron 45.8.2` (the security
+doc still cites 35.7.5) and `allowScripts` still lists the stale
+`electron@35.7.5` — re-check before the next dependency change.
+
+### Q21 — Code cleanliness
+**Decision (verbatim):** "code cleanliness must be a concern when
+writing". One concern per module (editor: scene / tools / viewport /
+persistence / clipboard; main: state / windows / capture / ipc); a file
+past ~250 lines is a smell. `src/shared` is the single source of truth;
+renderer copies are generated by `scripts/copy-shared.mjs`, never
+hand-edited. Cross-module calls go through a shared context/hooks object;
+mutable state lives in one `state`/`AppState` object.
+
+### Q22 / Q23 / Q38 — Collaboration
+**Decision:** push only on explicit user request (`a458fcd`); all work on
+feature branches, never directly on `master`, and ask before merging
+(`994087b`). **Decision (`42df014`):** any work that changes, introduces,
+or removes a direction or feature updates this document in the same
+commit.
+
+### Testing rules (process, not product)
+`AGENTS.md` + `docs/writing_tests.md` + `docs/gotchas.md`: do not run the
+full e2e suite per change; unit + build + targeted CDP checks only; new
+scenarios in `tests/e2e/scenarios/` on the shared harness; record every
+framework-assumption failure. Editor hotkeys use `e.code` (physical key)
+so the Russian layout works.
+
+---
+
+## 10. Still assumed (not yet decided)
+
+- Start-on-login — no setting, no tray item, no `setLoginItemSettings`.
+- Hotkey-taken warning in the UI — console only.
+- Flow slider persistence from the editor — in-memory only (Settings
+  slider persists on Save).
+- Whether `hhmmss` 24-hour / `~/Pictures/Screenshots` default should be
+  confirmed by the user (code already embodies both).
+- Fit zoom `min` vs `max` of ratios (`viewport.ts:247`) — defect, not a decision.
+
+## 11. What is *not* decided (do not invent)
+
+No line/freehand/highlighter tools, no rotation, no layer-order controls,
+no brush erase, no installer/auto-update, no macOS, no Linux behaviour,
+no text font family/size beyond "font = dragged height", no minimum
+rectangle beyond the code's 2×2px, no multi-editor windows.

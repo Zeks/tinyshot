@@ -2,11 +2,11 @@
 
 ## Design document — mandatory (important)
 
-- The design document is `docs/tinyshot-decisions.md`. **Read it before starting any work.**
-- **Any work that changes, introduces, or removes a direction or a feature MUST update `docs/tinyshot-decisions.md` in the same commit.** A code commit without its decision recorded is not done — never merge it, and never leave the update for a follow-up commit.
+- The design document is `docs/design_document.md` (recreated from `docs/tinyshot-decisions.md` and the commits). **Read it before starting any work** — it records what was *decided*, not just what the code does.
+- **Any work that changes, introduces, or removes a direction or a feature MUST update `docs/design_document.md` in the same commit.** A code commit without its decision recorded is not done — never merge it, and never leave the update for a follow-up commit.
 - This covers: user-visible behaviour, defaults, limits/caps, hotkeys and gestures, tools, windows, storage/file layout and formats, persistence/save behaviour, capture behaviour, performance and cleanliness rules, and anything that supersedes, narrows, or widens a recorded Q. If in doubt, record it.
 - Pure bug fixes that only restore already-recorded behaviour, and implementation-only refactors that preserve recorded behaviour, need no new Q — but if the fix changes behaviour relative to a recorded Q, that Q must be revised.
-- Recording means: add a new Q with the next number (or revise the superseded Q in place, marked as revised/superseded — do not leave the old text standing), update the Summary table, and remove anything the change settles from “Still assumed”. Cite the Q number in the commit message.
+- Recording means: add a new Q with the next number (or revise the superseded Q in place, marked as revised/superseded — do not leave the old text standing), update the Decision register, and remove anything the change settles from “Still assumed”. Cite the Q number in the commit message.
 - `README.md`, `AGENTS.md`, `docs/gotchas.md`, and `docs/writing_tests.md` are **not** the design document — a decision recorded only there does not count.
 
 ## Testing (important)
