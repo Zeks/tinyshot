@@ -26,7 +26,10 @@ let selected = new Set<string>();
 let anchorFile: string | null = null;
 let listGen = 0;
 
-function renderTree(nodes: TreeNode[], parent: HTMLElement, depth: number, expanded: Set<string>): void {
+// Preserved across reloads (e.g. after Scrap), so deleting never collapses.
+let expanded = new Set<string>();
+
+function renderTree(nodes: TreeNode[], parent: HTMLElement, depth: number): void {
   for (const node of nodes) {
     const row = document.createElement('div');
     row.className = 'treeRow';
@@ -44,7 +47,7 @@ function renderTree(nodes: TreeNode[], parent: HTMLElement, depth: number, expan
     row.addEventListener('click', (e) => {
       if (node.children.length && (e.target as HTMLElement) === twisty) {
         if (expanded.has(node.path)) expanded.delete(node.path); else expanded.add(node.path);
-        void loadTree(expanded);
+        void loadTree();
         return;
       }
       selectDir(node);
@@ -53,12 +56,12 @@ function renderTree(nodes: TreeNode[], parent: HTMLElement, depth: number, expan
     if (node.children.length && expanded.has(node.path)) {
       const kids = document.createElement('div');
       parent.appendChild(kids);
-      renderTree(node.children, kids, depth + 1, expanded);
+      renderTree(node.children, kids, depth + 1);
     }
   }
 }
 
-async function loadTree(expanded: Set<string>): Promise<void> {
+async function loadTree(): Promise<void> {
   const nodes = (await window.tinyshot.browserTree()) as unknown as TreeNode[];
   treeEl.replaceChildren();
   // Root row: every screenshot under the target folder.
@@ -68,7 +71,7 @@ async function loadTree(expanded: Set<string>): Promise<void> {
   root.innerHTML = '<span class="twisty">▾</span><span>All screenshots</span>';
   root.addEventListener('click', () => selectDir(null));
   treeEl.appendChild(root);
-  renderTree(nodes, treeEl, 0, expanded);
+  renderTree(nodes, treeEl, 0);
   if (selectedDir) {
     treeEl.querySelector(`.treeRow[data-path="${CSS.escape(selectedDir)}"]`)?.classList.add('selected');
   } else {
@@ -244,7 +247,7 @@ function showContextMenu(file: string, x: number, y: number): void {
     for (const f of targets) await window.tinyshot.scrap(f);
     selected.clear();
     anchorFile = null;
-    await loadTree(new Set());
+    await loadTree();
     await loadGrid();
   }, true);
   document.body.appendChild(menu);
@@ -258,7 +261,7 @@ async function scrapSelected(): Promise<void> {
   for (const f of targets) await window.tinyshot.scrap(f);
   selected.clear();
   anchorFile = null;
-  await loadTree(new Set());
+  await loadTree();
   await loadGrid();
 }
 
@@ -300,6 +303,7 @@ window.addEventListener('keydown', (e) => {
 void (async () => {
   rootPath = await window.tinyshot.browserRoot();
   const nodes = (await window.tinyshot.browserTree()) as unknown as TreeNode[];
-  await loadTree(new Set(nodes.map((n) => n.path))); // top-level folders expanded
+  expanded = new Set(nodes.map((n) => n.path)); // top-level folders expanded
+  await loadTree();
   void loadGrid();
 })();

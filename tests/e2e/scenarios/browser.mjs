@@ -41,6 +41,13 @@ export default async function () {
   await wait(1200);
   assert.deepEqual(await kinds(edEnter), ['base'], 'Enter must open the selected thumbnail');
   edEnter.ws.close();
+  // 1c. Delete scraps the selection without collapsing the tree.
+  await br.evalJs("document.querySelector('#grid .cell')?.dispatchEvent(new MouseEvent('click', { bubbles: true })); 'selected'");
+  await wait(300);
+  await br.evalJs("document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Delete', code: 'Delete', bubbles: true })); 'deleted'");
+  await wait(1200);
+  assert.ok((await br.evalJs("document.querySelectorAll('#tree .treeRow').length")) >= 3, 'tree must stay expanded after delete');
+  assert.ok((await br.evalJs("document.getElementById('tree').innerText")).includes(stem.slice(0, 8)), 'date folder must stay visible after delete');
   // 2. Double-click a thumbnail opens its canvas in the editor.
   const file = await br.evalJs("document.querySelector('#grid .cell')?.dataset.file ?? ''");
   await br.evalJs("document.querySelector('#grid .cell')?.dispatchEvent(new MouseEvent('dblclick', { bubbles: true })); 'dbl'");
