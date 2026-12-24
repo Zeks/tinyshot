@@ -5,7 +5,7 @@ export default async function () {
   const ed = await captureAndOpen(300, 300, 700, 500);
   await stageDrag(ed)('KeyR', 50, 50, 150, 110);
   await wait(900); // auto-save writes the scene
-  const stem = await ed.evalJs("document.getElementById('fileName').textContent");
+  const stem = await ed.evalJs("document.title.split(' — ').pop()");
   const file = await ed.evalJs(`[...document.querySelectorAll('#flow img')].find((i) => i.title.endsWith('${stem}')).title`);
   // Rewrite the scene as if a future Major (99.0.0) wrote it.
   await ed.evalJs(`(async () => { const s = JSON.parse(await window.tinyshot.readScene(${JSON.stringify(file)})); s.appVersion = '99.0.0'; await window.tinyshot.saveEditor({ file: ${JSON.stringify(file)}, dataUrl: window.tinyshotStage.toDataURL(), scene: JSON.stringify(s) }); return 'rewritten'; })()`);

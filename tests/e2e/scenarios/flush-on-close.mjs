@@ -3,7 +3,7 @@ import { captureAndOpen, stageDrag, kinds, launch, kill, hotkey, wait } from '..
 
 export default async function () {
   const ed = await captureAndOpen(300, 300, 700, 500);
-  const stem = await ed.evalJs("document.getElementById('fileName').textContent");
+  const stem = await ed.evalJs("document.title.split(' — ').pop()");
   await stageDrag(ed)('KeyR', 50, 50, 150, 110);
   // Close immediately, inside the 500ms auto-save debounce: only the
   // close-flush handshake can save the rect before the window dies.

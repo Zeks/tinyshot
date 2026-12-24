@@ -3,7 +3,7 @@ import { captureAndOpen, kinds, key, wait } from '../harness.mjs';
 
 export default async function () {
   const ed = await captureAndOpen(300, 300, 700, 500);
-  const stem = await ed.evalJs("document.getElementById('fileName').textContent");
+  const stem = await ed.evalJs("document.title.split(' — ').pop()");
   const file = await ed.evalJs(`[...document.querySelectorAll('#flow img')].find((i) => i.title.endsWith('${stem}')).title`);
   // External app: pixels only, no TinyShot chunk/payload.
   await ed.evalJs(`(async () => { const c = document.createElement('canvas'); c.width = 40; c.height = 30; const g = c.getContext('2d'); g.fillStyle = '#336699'; g.fillRect(0, 0, 40, 30); await window.tinyshot.copyImage({ dataUrl: c.toDataURL() }); return 'copied'; })()`);
