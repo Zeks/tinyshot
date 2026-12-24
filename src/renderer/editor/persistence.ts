@@ -99,6 +99,9 @@ export function initPersistence(ctx: EditorContext): void {
   }
 
   async function openFile(file: string, viaBrowser = false): Promise<void> {
+    // Opening is not selecting: a leftover flow selection would hijack
+    // Ctrl+C (and Delete/Enter) into flow operations on the opened file.
+    clearFlowSelection();
     state.viaBrowser = viaBrowser;
     const gen = ++state.openGeneration;
     const isStale = (): boolean => gen !== state.openGeneration;
@@ -221,9 +224,18 @@ export function initPersistence(ctx: EditorContext): void {
     }
     paintFlowSelection();
   }
-  function copyFlowSelection(): void {
+  function clearFlowSelection(): void {
+    flowSelected.clear();
+    flowAnchor = null;
+    paintFlowSelection();
+  }
+  async function copyFlowSelection(mode: 'canvas' | 'original' = 'canvas'): Promise<void> {
     const files = flowSelectedFiles();
-    if (files.length) void window.tinyshot.copyFiles(files);
+    if (!files.length) return;
+    // Main copies from disk (_canvas.png + scene), so flush the live canvas
+    // first or an unsaved current file would still copy its stale canvas.
+    if (mode === 'canvas' && files.includes(state.currentFile)) await hooks.saveCurrent();
+    await window.tinyshot.copyFiles(files, mode);
   }
   async function openFlowSelected(): Promise<void> {
     const first = flowSelectedFiles()[0];
@@ -256,7 +268,8 @@ export function initPersistence(ctx: EditorContext): void {
       menu.appendChild(b);
     };
     add('Open', () => openFile(targets[0]));
-    add(`Copy${targets.length > 1 ? ` (${targets.length})` : ''}  (Ctrl+C)`, async () => { copyFlowSelection(); });
+    add(`Copy${targets.length > 1 ? ` (${targets.length})` : ''}  (Ctrl+C)`, async () => { await copyFlowSelection('canvas'); });
+    add(`Copy original${targets.length > 1 ? ` (${targets.length})` : ''}`, async () => { await copyFlowSelection('original'); });
     if (await window.tinyshot.hasStash(file)) add('Restore canvas', () => restoreStashed(file));
     add('Revert to original', () => revertToOriginal(file));
     add(targets.length > 1 ? `Delete ${targets.length}…` : 'Delete…', async () => {
@@ -332,6 +345,7 @@ export function initPersistence(ctx: EditorContext): void {
   hooks.refreshFlow = refreshFlow;
   hooks.showFlowMenu = showFlowMenu;
   hooks.flowSelectedFiles = flowSelectedFiles;
+  hooks.clearFlowSelection = clearFlowSelection;
   hooks.copyFlowSelection = copyFlowSelection;
   hooks.openFlowSelected = openFlowSelected;
   hooks.deleteFlowSelected = deleteFlowSelected;

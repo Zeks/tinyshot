@@ -9,8 +9,8 @@ export default async function () {
   await wait(500);
   for (let i = 0; i < 2; i++) { await key(ed)({ key: 'v', code: 'KeyV', ctrlKey: true }); await wait(1200); }
   assert.deepEqual(await kinds(ed), ['base', 'rect', 'rect', 'rect'], 'two pastes landed');
-  // Record a flow-thumb selection (Ctrl+C would copy the original file).
-  await ed.evalJs(`document.querySelector('#flow img')?.dispatchEvent(new MouseEvent('click', { bubbles: true })); 'flow'`);
+  // Record a flow-thumb selection (Ctrl+click selects without opening).
+  await ed.evalJs(`document.querySelector('#flow img')?.dispatchEvent(new MouseEvent('click', { ctrlKey: true, bubbles: true })); 'flow'`);
   await wait(300);
   assert.equal(await ed.evalJs(`document.querySelectorAll('#flow img.selected').length`), 1, 'flow thumb recorded');
   // Ctrl+A selects everything on the canvas and drops the flow selection.

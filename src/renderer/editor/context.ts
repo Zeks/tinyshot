@@ -89,7 +89,8 @@ export interface Hooks {
   refreshFlow(): Promise<void>;
   showFlowMenu(file: string, x: number, y: number): Promise<void>;
   flowSelectedFiles(): string[];
-  copyFlowSelection(): void;
+  clearFlowSelection(): void;
+  copyFlowSelection(mode?: 'canvas' | 'original'): Promise<void>;
   openFlowSelected(): Promise<void>;
   deleteFlowSelected(): Promise<void>;
   parsePayload(json: string, currentVersion: string): Serialized[] | null;
