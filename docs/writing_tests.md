@@ -85,3 +85,17 @@ shifted position — works for left/up expansion.)
 **Mitigation:** To change where a drag lands, use `dragBoundFunc` and
 return the adjusted position; never rely on mutating the dragged node in
 `dragmove`.
+
+## 6. Stroke-only shapes miss hit-tests at their centre (2026-12-24)
+
+**Symptom:** A drag grabbed at a rect's centre moved the *base image*
+underneath it (its `dragBoundFunc` pinned the base, the rect drifted
+right/down) instead of the rect.
+
+**Cause:** A `Konva.Rect` created with only `stroke` (no `fill`) hit-tests
+only on its stroke band, not its interior. The centre grab fell through
+to the node below.
+
+**Mitigation:** Grab stroke-only shapes on their stroke (e.g. the top
+edge, `(cx, top)`), and assert which node is selected/moved, not just
+that *something* moved.

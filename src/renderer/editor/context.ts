@@ -46,7 +46,7 @@ export interface Hooks {
   containerCoords(e: MouseEvent): { x: number; y: number };
   stageCoords(e: MouseEvent): { x: number; y: number };
   fitCanvas(): void;
-  growToNode(node: Konva.Node): void;
+  growToUnion(): void;
   boundDrag(node: Konva.Node, pos: { x: number; y: number }): { x: number; y: number };
   ensureStageContains(p: { x: number; y: number }, shift: boolean): { x: number; y: number };
   applyZoom(scale: number, x: number, y: number): void;
