@@ -125,6 +125,7 @@ export function initViewport(ctx: EditorContext): void {
     const union = liveBounds();
     if (union) expandBy(union);
     clampNodes();
+    hooks.scheduleFlowThumb();
   }
 
   /** dragBoundFunc: grow the stage symmetrically for the union as it would be

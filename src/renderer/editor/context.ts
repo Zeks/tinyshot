@@ -80,6 +80,8 @@ export interface Hooks {
   refreshUndoButtons(): void;
   setTool(t: Tool): void;
   scheduleAutoSave(): void;
+  /** Debounced live refresh of the open file's flow thumbnail. */
+  scheduleFlowThumb(): void;
   saveCurrent(): Promise<void>;
   saveAs(): Promise<void>;
   loadBaseImage(dataUrl: string, isStale?: () => boolean, refFile?: string): Promise<void>;

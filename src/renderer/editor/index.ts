@@ -36,8 +36,11 @@ flowSize.addEventListener('input', () => {
   const size = Number(flowSize.value);
   if (state.settings) state.settings.flowThumbSize = size;
   ctx.flowEl.querySelectorAll<HTMLImageElement>('img').forEach((img) => {
+    // Preserve each tile's true (Ctrl+C crop) aspect; natural dims are the
+    // downscaled thumb's, whose ratio matches the full crop.
+    const ratio = img.naturalWidth && img.naturalHeight ? img.naturalWidth / img.naturalHeight : 16 / 9;
     img.style.height = `${size}px`;
-    img.style.width = `${Math.round(size * 16 / 9)}px`;
+    img.style.width = `${Math.max(1, Math.round(size * ratio))}px`;
   });
 });
 

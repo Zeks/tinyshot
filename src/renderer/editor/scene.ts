@@ -167,6 +167,7 @@ export function initScene(ctx: EditorContext): void {
     // once here, and the next serialize captures the grown size.
     hooks.fitCanvas();
     layer.batchDraw();
+    hooks.scheduleFlowThumb();
   }
 
   hooks.serialize = (): SceneSnapshot => ({
