@@ -35,6 +35,15 @@ export function textFontSize(height: number): number {
   return Math.max(8, Math.round(height));
 }
 
+/** Stage size for a union that will be shifted so its origin is at least `pad`.
+ *  The size must include the union's offset: a union at x=320 is not a 440-wide
+ *  stage, it is a 320+width+pad one, or the item's right/bottom is clipped. */
+export function stageSizeFor(union: Rect, pad = 20, min = 200): { width: number; height: number } {
+  const ox = union.x < pad ? pad : union.x;
+  const oy = union.y < pad ? pad : union.y;
+  return { width: Math.max(min, ox + union.width + pad), height: Math.max(min, oy + union.height + pad) };
+}
+
 /** Union (bounding box) of rects, or null when empty. */
 export function unionBounds(rects: Rect[]): Rect | null {
   if (rects.length === 0) return null;

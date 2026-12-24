@@ -5,6 +5,7 @@
 - **Do NOT run the full e2e suite (`npm run test:e2e`) on every modification.** It launches Electron per scenario (~2 min). Run it **only when explicitly asked**.
 - While developing a feature, test only that it works: `npm.cmd test` (unit, fast) + `npm.cmd run build`, plus a targeted CDP check for the feature itself (e.g. `node tests/e2e/run.mjs` filtered, or a single scenario via a small inline runner) and, at most, the few e2e scenarios most likely to be affected by the change.
 - New e2e scenarios go in `tests/e2e/scenarios/` using the shared `tests/e2e/harness.mjs` — never one-off scripts in `Temp`.
+- **Read `docs/writing_tests.md` before writing any test**, and record every framework-assumption failure (cause + mitigation) there when it happens.
 
 ## Commands
 
