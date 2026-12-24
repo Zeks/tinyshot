@@ -1,10 +1,11 @@
 ﻿import type Konva from 'konva';
+import { centeredPosition, initialStageSize } from '../shared/geometry.js';
 import { $, KonvaGlobal, type EditorContext } from './context.js';
 import { encodeCanvas, parseCanvas } from './canvasFormat.js';
 import { loadImage, refOf, setRef, tag } from './types.js';
 
 export function initPersistence(ctx: EditorContext): void {
-  const { layer, tr, state, undoStack, hooks, flowEl } = ctx;
+  const { stage, layer, center, tr, state, undoStack, hooks, flowEl } = ctx;
 
   function pushUndo(): void {
     undoStack.push(hooks.serialize());
@@ -39,7 +40,7 @@ export function initPersistence(ctx: EditorContext): void {
     const file = state.currentFile;
     // Snapshot synchronously, at call time: the layer may show another file by
     // the time the queued write runs.
-    const dataUrl = hooks.exportDataUrl();
+    const dataUrl = hooks.exportDataUrl(hooks.liveBounds() ?? undefined);
     const items = hooks.serialize();
     state.stateByFile.set(file, items);
     const run = state.saveQueue.then(async () => {
@@ -56,7 +57,7 @@ export function initPersistence(ctx: EditorContext): void {
 
   async function saveAs(): Promise<void> {
     if (!state.currentFile) return;
-    await window.tinyshot.saveAs({ file: state.currentFile, dataUrl: hooks.exportDataUrl() });
+    await window.tinyshot.saveAs({ file: state.currentFile, dataUrl: hooks.exportDataUrl(hooks.liveBounds() ?? undefined) });
   }
 
   async function loadBaseImage(dataUrl: string, isStale: () => boolean = () => false, refFile?: string): Promise<void> {
@@ -65,7 +66,15 @@ export function initPersistence(ctx: EditorContext): void {
     const img = await loadImage(dataUrl);
     if (isStale()) return;
     state.baseImage = img;
-    const node = new KonvaGlobal.Image({ image: state.baseImage, x: 0, y: 0, width: state.baseImage.naturalWidth, height: state.baseImage.naturalHeight, draggable: true });
+    // The screenshot is just another element: draw it centered on the
+    // invisible anchor in a stage at least 3x its size, so dragging it
+    // left/up grows the canvas exactly like dragging a rectangle.
+    const size = initialStageSize(img.naturalWidth, img.naturalHeight);
+    stage.width(size.width);
+    stage.height(size.height);
+    center.position({ x: size.width / 2, y: size.height / 2 });
+    const at = centeredPosition(size.width, size.height, img.naturalWidth, img.naturalHeight);
+    const node = new KonvaGlobal.Image({ image: state.baseImage, x: at.x, y: at.y, width: state.baseImage.naturalWidth, height: state.baseImage.naturalHeight, draggable: true });
     tag(node, 'base');
     // Only a pristine original gets a ref; a flattened _canvas load must stay
     // an embedded src or its baked-in annotations would vanish on re-save.

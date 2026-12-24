@@ -35,13 +35,24 @@ export function textFontSize(height: number): number {
   return Math.max(8, Math.round(height));
 }
 
-/** Stage size for a union that will be shifted so its origin is at least `pad`.
- *  The size must include the union's offset: a union at x=320 is not a 440-wide
- *  stage, it is a 320+width+pad one, or the item's right/bottom is clipped. */
-export function stageSizeFor(union: Rect, pad = 20, min = 200): { width: number; height: number } {
-  const ox = union.x < pad ? pad : union.x;
-  const oy = union.y < pad ? pad : union.y;
-  return { width: Math.max(min, ox + union.width + pad), height: Math.max(min, oy + union.height + pad) };
+/** Initial stage for a screenshot: at least 3x its size, screenshot centered. */
+export function initialStageSize(width: number, height: number, factor = 3): { width: number; height: number } {
+  return { width: width * factor, height: height * factor };
+}
+
+/** Position that centers a `width` x `height` item inside a stage of the given size. */
+export function centeredPosition(stageWidth: number, stageHeight: number, width: number, height: number): { x: number; y: number } {
+  return { x: (stageWidth - width) / 2, y: (stageHeight - height) / 2 };
+}
+
+/** Symmetric growth needed to keep `union` at least `pad` inside a stage of the
+ *  given size. The stage grows by twice the overflow on each axis and every
+ *  node (anchor included) shifts by the overflow, so the anchor stays at the
+ *  stage center and no item is pinned. */
+export function symmetricGrowth(union: Rect, stageWidth: number, stageHeight: number, pad = 20): { dx: number; dy: number; width: number; height: number } {
+  const dx = Math.max(pad - union.x, union.x + union.width + pad - stageWidth, 0);
+  const dy = Math.max(pad - union.y, union.y + union.height + pad - stageHeight, 0);
+  return { dx, dy, width: stageWidth + 2 * dx, height: stageHeight + 2 * dy };
 }
 
 /** Union (bounding box) of rects, or null when empty. */

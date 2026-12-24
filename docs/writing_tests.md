@@ -99,3 +99,15 @@ to the node below.
 **Mitigation:** Grab stroke-only shapes on their stroke (e.g. the top
 edge, `(cx, top)`), and assert which node is selected/moved, not just
 that *something* moved.
+
+## 7. Container bounding rects are sub-pixel (2026-12-24)
+
+**Symptom:** A rect drawn at integer container coords landed at `x: 49.5`
+or `24.75` instead of `50` / `25`, failing exact-position asserts.
+
+**Cause:** `getBoundingClientRect()` returns fractional px (window/layout
+position), and stage coords are derived from `clientX - rc.left`, so the
+drawn position inherits the fraction.
+
+**Mitigation:** Assert drawn positions with a 1px tolerance, never
+`deepEqual` on raw coordinates.

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { normalizeRect, stageSizeFor, textFontSize, unionBounds, unzoomPoint, zoomPoint } from '../src/shared/geometry';
+import { centeredPosition, initialStageSize, normalizeRect, symmetricGrowth, textFontSize, unionBounds, unzoomPoint, zoomPoint } from '../src/shared/geometry';
 
 describe('normalizeRect', () => {
   it('normalizes a down-right drag', () => {
@@ -38,15 +38,25 @@ describe('unzoomPoint / zoomPoint', () => {
   });
 });
 
-describe('stageSizeFor', () => {
-  it('includes the union offset, not just its size (dragged right/down)', () => {
-    expect(stageSizeFor({ x: 320, y: 220, width: 400, height: 200 })).toEqual({ width: 740, height: 440 });
+describe('initialStageSize / centeredPosition', () => {
+  it('sizes the stage at 3x and centers the screenshot', () => {
+    expect(initialStageSize(400, 200)).toEqual({ width: 1200, height: 600 });
+    expect(centeredPosition(1200, 600, 400, 200)).toEqual({ x: 400, y: 200 });
   });
-  it('pads a union at the origin', () => {
-    expect(stageSizeFor({ x: 20, y: 20, width: 400, height: 200 })).toEqual({ width: 440, height: 240 });
+});
+
+describe('symmetricGrowth', () => {
+  it('does not grow a union already padded inside the stage', () => {
+    expect(symmetricGrowth({ x: 400, y: 200, width: 400, height: 200 }, 1200, 600)).toEqual({ dx: 0, dy: 0, width: 1200, height: 600 });
   });
-  it('treats a negative origin as padded after the shift', () => {
-    expect(stageSizeFor({ x: -50, y: -10, width: 100, height: 100 })).toEqual({ width: 200, height: 200 });
+  it('grows twice the left overflow and shifts by the overflow', () => {
+    expect(symmetricGrowth({ x: -30, y: 100, width: 100, height: 50 }, 1200, 600)).toEqual({ dx: 50, dy: 0, width: 1300, height: 600 });
+  });
+  it('grows twice the right/bottom overflow', () => {
+    expect(symmetricGrowth({ x: 900, y: 500, width: 400, height: 200 }, 1200, 600)).toEqual({ dx: 120, dy: 120, width: 1440, height: 840 });
+  });
+  it('uses the larger overflow per axis when both sides exceed', () => {
+    expect(symmetricGrowth({ x: -10, y: 20, width: 1300, height: 100 }, 1200, 600)).toEqual({ dx: 110, dy: 0, width: 1420, height: 600 });
   });
 });
 

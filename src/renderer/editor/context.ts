@@ -46,13 +46,15 @@ export interface Hooks {
   containerCoords(e: MouseEvent): { x: number; y: number };
   stageCoords(e: MouseEvent): { x: number; y: number };
   fitCanvas(): void;
-  growToUnion(): void;
+  growCanvas(): void;
+  liveBounds(): Rect | null;
+  liveBoundsFor(nodes: Konva.Node[]): Rect | null;
   boundDrag(node: Konva.Node, pos: { x: number; y: number }): { x: number; y: number };
   ensureStageContains(p: { x: number; y: number }, shift: boolean): { x: number; y: number };
   applyZoom(scale: number, x: number, y: number): void;
   fitZoom(): void;
   actualSize(): void;
-  exportDataUrl(): string;
+  exportDataUrl(crop?: Rect): string;
   pushUndo(): void;
   undo(): Promise<void>;
   redo(): Promise<void>;
@@ -82,6 +84,10 @@ export interface Hooks {
 export interface EditorContext {
   stage: Konva.Stage;
   layer: Konva.Layer;
+  /** Second layer holding only the invisible center anchor (utility element). */
+  anchorLayer: Konva.Layer;
+  /** Invisible 1x1 node pinned to the stage center; the canvas grows around it. */
+  center: Konva.Node;
   tr: Konva.Transformer;
   holder: HTMLDivElement;
   wrap: HTMLElement;
@@ -97,13 +103,20 @@ export function createContext(): EditorContext {
   (window as unknown as { tinyshotStage?: Konva.Stage }).tinyshotStage = stage;
   const layer = new KonvaGlobal.Layer();
   stage.add(layer);
+  const anchorLayer = new KonvaGlobal.Layer();
+  stage.add(anchorLayer);
+  const center = new KonvaGlobal.Rect({
+    x: 400, y: 300, width: 1, height: 1,
+    fill: 'rgba(0,0,0,0)', listening: false, draggable: false,
+  });
+  anchorLayer.add(center);
   const tr = new KonvaGlobal.Transformer({
     enabledAnchors: ['top-left', 'top-right', 'bottom-left', 'bottom-right'],
     rotateEnabled: false,
   });
   layer.add(tr);
   return {
-    stage, layer, tr, holder,
+    stage, layer, anchorLayer, center, tr, holder,
     wrap: document.getElementById('canvasWrap') as HTMLElement,
     flowEl: document.getElementById('flow') as HTMLElement,
     state: {
