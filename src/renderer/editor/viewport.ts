@@ -39,8 +39,8 @@ export function initViewport(ctx: EditorContext): void {
     if (!union) return;
     const PAD = 20;
     if (union.x < PAD || union.y < PAD) {
-      const dx = PAD - union.x;
-      const dy = PAD - union.y;
+      const dx = union.x < PAD ? PAD - union.x : 0;
+      const dy = union.y < PAD ? PAD - union.y : 0;
       for (const n of nodes) n.position({ x: n.x() + dx, y: n.y() + dy });
       layer.batchDraw();
     }
@@ -50,17 +50,31 @@ export function initViewport(ctx: EditorContext): void {
     layer.batchDraw();
   }
 
-  /** Grow the stage (right/bottom only) so `node` is fully inside it. Live, during a drag. */
-  function growToNode(node: Konva.Node): void {
-    const r = node.getClientRect({ relativeTo: stage });
-    ensureStageContains({ x: r.x + r.width, y: r.y + r.height }, false);
+  /** Grow the stage (right/bottom only) so the union of ALL nodes is inside it.
+   *  Live, during a drag: dragging left/up shifts the *other* nodes right/down
+   *  (boundDrag), so growing only to the dragged node's far edge leaves those
+   *  shifted nodes clipped off the right/bottom until release. */
+  function growToUnion(): void {
+    const rects: Rect[] = [];
+    for (const n of layer.children) {
+      if (n === tr) continue;
+      const r = n.getClientRect({ relativeTo: stage });
+      if (r.width > 0 && r.height > 0) rects.push({ x: r.x, y: r.y, width: r.width, height: r.height });
+    }
+    const union = unionBounds(rects);
+    if (!union) return;
+    const PAD = 20;
+    stage.width(Math.max(stage.width(), union.x + union.width + PAD));
+    stage.height(Math.max(stage.height(), union.y + union.height + PAD));
+    layer.batchDraw();
   }
 
   /** dragBoundFunc: keep the dragged node's client rect at >= PAD by shifting
-   *  every other node (and returning the shifted position for this node), so
-   *  dragging left/up expands the canvas instead of clipping. Konva recomputes
-   *  the node's position from the pointer each move, so only the shift of the
-   *  others persists — exactly the incremental amount needed next move. */
+   *  every OTHER node and returning the shifted position for this node, so
+   *  dragging left/up expands the canvas instead of clipping. The dragged
+   *  node itself must NOT be shifted here: Konva skips setAbsolutePosition
+   *  when the returned position equals _lastPos, so a handler-side shift of
+   *  the dragged node would accumulate instead of being overwritten. */
   function boundDrag(node: Konva.Node, pos: { x: number; y: number }): { x: number; y: number } {
     const PAD = 20;
     const r = node.getClientRect({ relativeTo: stage });
@@ -69,7 +83,7 @@ export function initViewport(ctx: EditorContext): void {
     const dx = px < PAD ? PAD - px : 0;
     const dy = py < PAD ? PAD - py : 0;
     if (!dx && !dy) return pos;
-    for (const n of layer.children) if (n !== tr) n.position({ x: n.x() + dx, y: n.y() + dy });
+    for (const n of layer.children) if (n !== tr && n !== node) n.position({ x: n.x() + dx, y: n.y() + dy });
     layer.batchDraw();
     return { x: pos.x + dx, y: pos.y + dy };
   }
@@ -141,7 +155,7 @@ export function initViewport(ctx: EditorContext): void {
   hooks.containerCoords = containerCoords;
   hooks.stageCoords = stageCoords;
   hooks.fitCanvas = fitCanvas;
-  hooks.growToNode = growToNode;
+  hooks.growToUnion = growToUnion;
   hooks.boundDrag = boundDrag;
   hooks.ensureStageContains = ensureStageContains;
   hooks.applyZoom = applyZoom;

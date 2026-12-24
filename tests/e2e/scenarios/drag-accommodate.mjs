@@ -1,5 +1,5 @@
 import assert from 'node:assert';
-import { captureAndOpen, wait } from '../harness.mjs';
+import { captureAndOpen, stageDrag, wait } from '../harness.mjs';
 
 // Dragging a node by its body must expand the canvas (Q17), not clip the node
 // at the stage edge: stage grows live during the drag, and on release the
@@ -23,16 +23,44 @@ export default async function () {
   await wait(300);
   assert.deepEqual(JSON.parse(await state()), { x: 320, y: 220, stageW: 740, stageH: 440 }, 'release must keep the grown stage');
 
-  // Left/up: drag the node past the top-left corner. boundDrag must keep it
-  // at the pad live, and fitCanvas must keep it there on release.
-  await drag(370, 270, 30, 30, false);
-  await wait(200);
-  s = JSON.parse(await state());
-  assert.ok(s.x >= 20 && s.y >= 20, `node must stay inside live, got (${s.x},${s.y})`);
-  await drag(30, 30, 30, 30, true);
+  // Left/up, in gradual steps as a real mouse moves: boundDrag must pin the
+  // node at the pad live (not drift right/down, not clip), stage must not
+  // balloon, and fitCanvas must keep it there on release.
+  const move = (mx, my) => ed.evalJs(`(() => { const s = window.tinyshotStage; const rc = s.container().getBoundingClientRect(); s.container().firstElementChild.dispatchEvent(new MouseEvent('mousemove', { clientX: rc.left + ${mx}, clientY: rc.top + ${my}, bubbles: true })); return 'moved'; })()`);
+  await drag(370, 270, 370, 270, false); // one grab, then pure moves
+  for (const [mx, my] of [[340, 240], [310, 210], [280, 180], [250, 150], [220, 120], [190, 90], [160, 60], [130, 30], [100, 0], [70, -30], [40, -60], [10, -90]]) {
+    await move(mx, my);
+    await wait(120);
+    s = JSON.parse(await state());
+    assert.deepEqual({ x: s.x, y: s.y }, { x: Math.max(20, mx - 50), y: Math.max(20, my - 50) }, `node must follow the pointer, pinned at the pad once past it, while dragging left/up to (${mx},${my}), got (${s.x},${s.y})`);
+    assert.ok(s.stageW <= 740 && s.stageH <= 440, `stage must not balloon while dragging left/up, got ${s.stageW}x${s.stageH}`);
+  }
+  await ed.evalJs(`(() => { const s = window.tinyshotStage; const rc = s.container().getBoundingClientRect(); s.container().firstElementChild.dispatchEvent(new MouseEvent('mouseup', { clientX: rc.left + 10, clientY: rc.top - 90, bubbles: true })); return 'up'; })()`);
   await wait(300);
   s = JSON.parse(await state());
-  assert.ok(s.x >= 20 && s.y >= 20, `node must stay inside on release, got (${s.x},${s.y})`);
+  assert.deepEqual({ x: s.x, y: s.y }, { x: 20, y: 20 }, `release must keep the node at the pad, got (${s.x},${s.y})`);
   assert.ok(s.stageW >= s.x + 400 + 20 && s.stageH >= s.y + 200 + 20, `stage must contain the node, got ${s.stageW}x${s.stageH} for node (${s.x},${s.y})`);
+
+  // Multi-item: dragging the rect left/up must shift the base right/down AND
+  // grow the stage to the base's far edge live — otherwise the base vanishes
+  // off the right/bottom (stage stayed 440x240 while the base hit (380,430)).
+  await stageDrag(ed)('KeyR', 100, 80, 200, 140);
+  await wait(400);
+  const all = () => ed.evalJs(`JSON.stringify((() => { const s = window.tinyshotStage; return { stageW: s.width(), stageH: s.height(), nodes: s.getLayers()[0].children.filter(n => n.tinyshotKind).map(n => ({ kind: n.tinyshotKind, x: Math.round(n.x()), y: Math.round(n.y()) })) }; })())`);
+  // Grab the rect's top stroke: a stroke-only rect misses hit-tests at its centre.
+  await drag(150, 80, 150, 80, false);
+  for (const [mx, my] of [[120, 60], [90, 40], [60, 20], [30, 0], [0, -20], [-30, -40], [-60, -60]]) {
+    await move(mx, my);
+    await wait(120);
+    const a = JSON.parse(await all());
+    const base = a.nodes.find((n) => n.kind === 'base');
+    const rect = a.nodes.find((n) => n.kind === 'rect');
+    assert.deepEqual({ x: rect.x, y: rect.y }, { x: Math.max(22, mx - 50), y: Math.max(22, my) }, `rect must follow the pointer, pinned at the pad once past it, at move (${mx},${my}), got (${rect.x},${rect.y})`);
+    assert.ok(a.stageW >= base.x + 400 + 20 && a.stageH >= base.y + 200 + 20, `stage must contain the shifted base live, got ${a.stageW}x${a.stageH} for base (${base.x},${base.y}) at move (${mx},${my})`);
+  }
+  await ed.evalJs(`(() => { const s = window.tinyshotStage; const rc = s.container().getBoundingClientRect(); s.container().firstElementChild.dispatchEvent(new MouseEvent('mouseup', { clientX: rc.left - 60, clientY: rc.top - 60, bubbles: true })); return 'up'; })()`);
+  await wait(300);
+  const a = JSON.parse(await all());
+  assert.ok(a.stageW >= 440 && a.stageH >= 240, `release must keep a stage containing all items, got ${a.stageW}x${a.stageH}`);
   ed.ws.close();
 }
