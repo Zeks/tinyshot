@@ -1,5 +1,14 @@
 # TinyShot — agent instructions
 
+## Design document — mandatory (important)
+
+- The design document is `docs/tinyshot-decisions.md`. **Read it before starting any work.**
+- **Any work that changes, introduces, or removes a direction or a feature MUST update `docs/tinyshot-decisions.md` in the same commit.** A code commit without its decision recorded is not done — never merge it, and never leave the update for a follow-up commit.
+- This covers: user-visible behaviour, defaults, limits/caps, hotkeys and gestures, tools, windows, storage/file layout and formats, persistence/save behaviour, capture behaviour, performance and cleanliness rules, and anything that supersedes, narrows, or widens a recorded Q. If in doubt, record it.
+- Pure bug fixes that only restore already-recorded behaviour, and implementation-only refactors that preserve recorded behaviour, need no new Q — but if the fix changes behaviour relative to a recorded Q, that Q must be revised.
+- Recording means: add a new Q with the next number (or revise the superseded Q in place, marked as revised/superseded — do not leave the old text standing), update the Summary table, and remove anything the change settles from “Still assumed”. Cite the Q number in the commit message.
+- `README.md`, `AGENTS.md`, `docs/gotchas.md`, and `docs/writing_tests.md` are **not** the design document — a decision recorded only there does not count.
+
 ## Testing (important)
 
 - **Do NOT run the full e2e suite (`npm run test:e2e`) on every modification.** It launches Electron per scenario (~2 min). Run it **only when explicitly asked**.
@@ -18,5 +27,4 @@
 
 - Renderer code compiles as ES modules from `src/renderer`; main/preload as CommonJS.
 - Editor hotkeys use `e.code` (physical key) so the Russian layout works.
-- Decisions are recorded one question at a time in `docs/tinyshot-decisions.md`.
 - Read `docs/gotchas.md` before writing CDP capture/debug scripts or launching/maximizing Windows apps (the closed-WebSocket `evalJs` hang and the multi-monitor maximize traps bite every time).
