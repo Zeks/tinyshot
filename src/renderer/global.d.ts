@@ -13,7 +13,9 @@ export interface TinyshotApi {
   loadBase(file: string): Promise<string>;
   readOriginal(file: string): Promise<string>;
   saveEditor(args: { file: string; dataUrl: string; scene?: string }): Promise<void>;
+  appVersion(): Promise<string>;
   readScene(file: string): Promise<string | null>;
+  preserveIncompatible(args: { file: string; writtenVersion: string }): Promise<void>;
   saveAs(args: { file: string; dataUrl: string }): Promise<string | null>;
   deleteCanvas(file: string): Promise<void>;
   scrap(file: string): Promise<void>;

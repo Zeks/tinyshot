@@ -5,6 +5,7 @@ import { cpSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 // of truth in src/shared (generated files are gitignored).
 mkdirSync('src/renderer/shared', { recursive: true });
 cpSync('src/shared/geometry.ts', 'src/renderer/shared/geometry.ts');
+cpSync('src/shared/canvasFormat.ts', 'src/renderer/shared/canvasFormat.ts');
 
 // Settings: renderer needs only the interface (main owns defaults + parsing).
 const src = readFileSync('src/shared/settings.ts', 'utf8');

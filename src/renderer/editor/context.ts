@@ -12,6 +12,8 @@ export interface EditorState {
   currentFile: string;
   baseImage: HTMLImageElement | null;
   settings: Settings | null;
+  /** Running app semver, fetched at init; stamped into every canvas written. */
+  appVersion: string;
   stateByFile: Map<string, Serialized[]>;
   clipboardMem: { dataUrl: string; payload?: string } | null;
   dragStart: { x: number; y: number } | null;
@@ -63,7 +65,7 @@ export interface Hooks {
   markActive(file: string): void;
   refreshFlow(): Promise<void>;
   showFlowMenu(file: string, x: number, y: number): Promise<void>;
-  parsePayload(json: string): Serialized[] | null;
+  parsePayload(json: string, currentVersion: string): Serialized[] | null;
   appendItems(items: Serialized[], anchor: { x: number; y: number }): Promise<void>;
   copySelection(): void;
   pasteAtPointer(shiftKey: boolean): void;
@@ -97,7 +99,7 @@ export function createContext(): EditorContext {
     wrap: document.getElementById('canvasWrap') as HTMLElement,
     flowEl: document.getElementById('flow') as HTMLElement,
     state: {
-      tool: 'select', currentFile: '', baseImage: null, settings: null,
+      tool: 'select', currentFile: '', baseImage: null, settings: null, appVersion: '0.1.0',
       stateByFile: new Map(), clipboardMem: null,
       dragStart: null, preview: null, suppressClick: false, openGeneration: 0,
       saveQueue: Promise.resolve(), autoSaveTimer: null,

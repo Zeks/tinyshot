@@ -64,6 +64,14 @@ export function scenePathFor(file: string): string {
     : path.join(targetFolder, 'canvases', `${stem}_canvas.json`);
 }
 
+/** Preserved breaking-change canvas: <stem>_canvas.<writtenVersion>.json / .png beside the live canvas. */
+export function preservedScenePathFor(file: string, version: string): string {
+  return scenePathFor(file).replace(/\.json$/i, `.${version}.json`);
+}
+export function preservedCanvasPathFor(file: string, version: string): string {
+  return canvasPathFor(file).replace(/\.png$/i, `.${version}.png`);
+}
+
 /** temp/<stem>_canvas.json — a stashed (reverted) canvas, valid until relaunch. */
 export function tempPathFor(file: string): string {
   const { targetFolder, stem } = parseScreenshotPath(file);
