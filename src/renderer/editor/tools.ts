@@ -133,7 +133,9 @@ export function initTools(ctx: EditorContext): void {
     state.preview.destroy();
     state.preview = null;
     state.dragStart = null;
-    if (r.width < 3 || r.height < 3) return;
+    // An arrow is a line, not an area: a vertical/horizontal drag has a
+    // zero-size rect, so require length, not both dimensions.
+    if (state.tool === 'arrow' ? Math.hypot(q.x - start.x, q.y - start.y) < 3 : r.width < 3 || r.height < 3) return;
     if (state.tool === 'text') { startTextEdit(r); return; }
     const kind = state.tool as Exclude<Tool, 'select' | 'text'>;
     const node = kind === 'arrow'

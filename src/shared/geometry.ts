@@ -75,6 +75,40 @@ export function clampRectToMax(r: Rect, maxSize = MAX_CANVAS_SIZE): { x: number;
   };
 }
 
+export interface ArrowHead {
+  pointerLength?: number;
+  pointerWidth?: number;
+  pointerAtEnding?: boolean;
+  pointerAtBeginning?: boolean;
+}
+
+/** Shaft points plus the arrowhead base corners, in the arrow's local coords.
+ *  Konva's `Arrow.getSelfRect()` only ever expands the rect in Y (by
+ *  `pointerWidth / 2`), so a vertical or steep arrow's head sticks out in X
+ *  beyond `getClientRect()` and gets cut off by any crop built on it. The
+ *  head is a triangle from the tip back along the last (or first) segment,
+ *  widened `pointerWidth` across the segment's perpendicular, so its base
+ *  corners are the only extra points a true bounding box needs. */
+export function arrowPolygonPoints(points: number[], head: ArrowHead = {}): Point[] {
+  const pts: Point[] = [];
+  for (let i = 0; i + 1 < points.length; i += 2) pts.push({ x: points[i], y: points[i + 1] });
+  if (pts.length < 2) return pts;
+  const length = head.pointerLength ?? 10;
+  const width = head.pointerWidth ?? 10;
+  const addHead = (tip: Point, dir: Point): void => {
+    const len = Math.hypot(dir.x, dir.y);
+    if (!len || !length) return;
+    const unit = { x: dir.x / len, y: dir.y / len };
+    const base = { x: tip.x - unit.x * length, y: tip.y - unit.y * length };
+    const perp = { x: -unit.y, y: unit.x };
+    pts.push({ x: base.x + perp.x * width / 2, y: base.y + perp.y * width / 2 });
+    pts.push({ x: base.x - perp.x * width / 2, y: base.y - perp.y * width / 2 });
+  };
+  if (head.pointerAtEnding ?? true) addHead(pts[pts.length - 1], { x: pts[pts.length - 1].x - pts[pts.length - 2].x, y: pts[pts.length - 1].y - pts[pts.length - 2].y });
+  if (head.pointerAtBeginning) addHead(pts[0], { x: pts[1].x - pts[0].x, y: pts[1].y - pts[0].y });
+  return pts;
+}
+
 /** Union (bounding box) of rects, or null when empty. */
 export function unionBounds(rects: Rect[]): Rect | null {
   if (rects.length === 0) return null;

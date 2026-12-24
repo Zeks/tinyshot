@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { MAX_CANVAS_SIZE, MIN_CANVAS_SIZE, centeredPosition, clampRectToMax, initialStageSize, normalizeRect, symmetricGrowth, textFontSize, unionBounds, unzoomPoint, zoomPoint } from '../src/shared/geometry';
+import { MAX_CANVAS_SIZE, MIN_CANVAS_SIZE, arrowPolygonPoints, centeredPosition, clampRectToMax, initialStageSize, normalizeRect, symmetricGrowth, textFontSize, unionBounds, unzoomPoint, zoomPoint } from '../src/shared/geometry';
 
 describe('normalizeRect', () => {
   it('normalizes a down-right drag', () => {
@@ -77,6 +77,37 @@ describe('clampRectToMax', () => {
   });
   it('pins an oversized rect to the origin', () => {
     expect(clampRectToMax({ x: 50, y: 50, width: 7000, height: 7000 })).toEqual({ x: 0, y: 0 });
+  });
+});
+
+describe('arrowPolygonPoints', () => {
+  const head = { pointerLength: 12, pointerWidth: 12 };
+  const bounds = (pts: { x: number; y: number }[]) => ({
+    minX: Math.min(...pts.map((p) => p.x)), maxX: Math.max(...pts.map((p) => p.x)),
+    minY: Math.min(...pts.map((p) => p.y)), maxY: Math.max(...pts.map((p) => p.y)),
+  });
+  it('widens a vertical arrow in X by pointerWidth/2 (Konva getSelfRect does not)', () => {
+    const b = bounds(arrowPolygonPoints([200, 200, 200, 400], head));
+    expect(b.minX).toBe(194); expect(b.maxX).toBe(206);
+    expect(b.minY).toBe(200); expect(b.maxY).toBe(400);
+  });
+  it('widens a horizontal arrow in Y by pointerWidth/2', () => {
+    const b = bounds(arrowPolygonPoints([100, 100, 300, 100], head));
+    expect(b.minY).toBe(94); expect(b.maxY).toBe(106);
+    expect(b.minX).toBe(100); expect(b.maxX).toBe(300);
+  });
+  it('keeps a diagonal head inside the shaft bbox', () => {
+    const b = bounds(arrowPolygonPoints([100, 100, 200, 200], head));
+    expect(b.minX).toBe(100); expect(b.maxX).toBe(200);
+    expect(b.minY).toBe(100); expect(b.maxY).toBe(200);
+  });
+  it('adds a head at the beginning when pointerAtBeginning', () => {
+    const b = bounds(arrowPolygonPoints([200, 400, 200, 200], { ...head, pointerAtBeginning: true }));
+    expect(b.minX).toBe(194); expect(b.maxX).toBe(206);
+  });
+  it('returns just the shaft points for a degenerate arrow', () => {
+    expect(arrowPolygonPoints([50, 50, 50, 50], head)).toEqual([{ x: 50, y: 50 }, { x: 50, y: 50 }]);
+    expect(arrowPolygonPoints([50, 50], head)).toEqual([{ x: 50, y: 50 }]);
   });
 });
 
