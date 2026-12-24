@@ -28,17 +28,34 @@ export function initViewport(ctx: EditorContext): void {
     return unionOf(nodes);
   }
 
+  /** Stage size in stage coords (the container is coord size x zoom). */
+  function coordSize(): { width: number; height: number } {
+    return { width: stage.width() / stage.scaleX(), height: stage.height() / stage.scaleY() };
+  }
+  /** Resize the container for a stage-coord size at the current zoom. */
+  function setStageSize(width: number, height: number): void {
+    stage.width(Math.round(width * stage.scaleX()));
+    stage.height(Math.round(height * stage.scaleY()));
+  }
+  /** Shift every live node (except `exclude`) and the anchor by (dx, dy),
+   *  and counter-shift stage.position by dx*zoom so the anchor's DISPLAY
+   *  position does not move when the stage grows while zoomed. */
+  function shiftAll(dx: number, dy: number, exclude?: Konva.Node): void {
+    for (const n of liveNodes()) if (n !== exclude) n.position({ x: n.x() + dx, y: n.y() + dy });
+    center.position({ x: center.x() + dx, y: center.y() + dy });
+    stage.position({ x: stage.x() - dx * stage.scaleX(), y: stage.y() - dy * stage.scaleY() });
+  }
+
   /** Grow the stage symmetrically around the anchor so `union` sits at least
    *  PAD inside it. Every live node (except `exclude`, whose caller shifts it
    *  itself) and the anchor shift by the overflow, so the anchor stays at the
    *  stage center and relative positions are unchanged. */
   function expandBy(union: Rect, exclude?: Konva.Node): { dx: number; dy: number } {
-    const g = symmetricGrowth(union, stage.width(), stage.height(), PAD);
+    const { width, height } = coordSize();
+    const g = symmetricGrowth(union, width, height, PAD);
     if (!g.dx && !g.dy) return { dx: 0, dy: 0 };
-    for (const n of liveNodes()) if (n !== exclude) n.position({ x: n.x() + g.dx, y: n.y() + g.dy });
-    center.position({ x: center.x() + g.dx, y: center.y() + g.dy });
-    stage.width(g.width);
-    stage.height(g.height);
+    shiftAll(g.dx, g.dy, exclude);
+    setStageSize(g.width, g.height);
     layer.batchDraw();
     anchorLayer.batchDraw();
     return { dx: g.dx, dy: g.dy };
@@ -47,11 +64,11 @@ export function initViewport(ctx: EditorContext): void {
   /** Keep the anchor at the stage center and grow (never shrink) so all live
    *  items sit inside. Shrinking is Ctrl+C's job: it crops to liveBounds. */
   function fitCanvas(): void {
-    const dx = stage.width() / 2 - center.x();
-    const dy = stage.height() / 2 - center.y();
+    const { width, height } = coordSize();
+    const dx = width / 2 - center.x();
+    const dy = height / 2 - center.y();
     if (dx || dy) {
-      for (const n of liveNodes()) n.position({ x: n.x() + dx, y: n.y() + dy });
-      center.position({ x: center.x() + dx, y: center.y() + dy });
+      shiftAll(dx, dy);
       layer.batchDraw();
       anchorLayer.batchDraw();
     }
@@ -88,37 +105,44 @@ export function initViewport(ctx: EditorContext): void {
    *  _lastPos, so a handler-side shift of it would accumulate. No pinning:
    *  the node follows the pointer and the stage grows around the anchor. */
   function boundDrag(node: Konva.Node, pos: { x: number; y: number }): { x: number; y: number } {
+    // `pos` is absolute (display) coords; Konva converts the return value
+    // back with setAbsolutePosition using the stage transform AFTER
+    // expandBy counter-shifts it, so returning `pos` lands the node at
+    // local + growth. Convert to local first for the union math.
+    const local = { x: (pos.x - stage.x()) / stage.scaleX(), y: (pos.y - stage.y()) / stage.scaleY() };
     const rects: Rect[] = [];
     for (const n of liveNodes()) {
       const r = n.getClientRect({ relativeTo: stage });
       if (r.width <= 0 || r.height <= 0) continue;
       rects.push(n === node
-        ? { x: r.x + (pos.x - node.x()), y: r.y + (pos.y - node.y()), width: r.width, height: r.height }
+        ? { x: r.x + (local.x - node.x()), y: r.y + (local.y - node.y()), width: r.width, height: r.height }
         : { x: r.x, y: r.y, width: r.width, height: r.height });
     }
     const union = unionBounds(rects);
     if (!union) return pos;
     const { dx, dy } = expandBy(union, node);
-    const ret = { x: pos.x + dx, y: pos.y + dy };
     // Physical limit: once the stage is capped, growth alone cannot keep the
-    // node inside — clamp its borders to the MAX_CANVAS_SIZE square.
+    // node inside — clamp its borders to the MAX_CANVAS_SIZE square, and
+    // convert the clamped local position back to absolute coords.
     const r = node.getClientRect({ relativeTo: stage });
-    const at = { x: r.x + (ret.x - node.x()), y: r.y + (ret.y - node.y()), width: r.width, height: r.height };
+    const at = { x: r.x + (local.x + dx - node.x()), y: r.y + (local.y + dy - node.y()), width: r.width, height: r.height };
     const c = clampRectToMax(at);
-    return { x: ret.x + (c.x - at.x), y: ret.y + (c.y - at.y) };
+    return {
+      x: (local.x + dx + (c.x - at.x)) * stage.scaleX() + stage.x(),
+      y: (local.y + dy + (c.y - at.y)) * stage.scaleY() + stage.y(),
+    };
   }
 
   /** Grow the canvas symmetrically so `p` is inside it. Left/above growth
    *  only shifts when `shift` (draw start); the returned point is shifted
    *  along with everything else. */
   function ensureStageContains(p: { x: number; y: number }, shift: boolean): { x: number; y: number } {
-    const dx = Math.min(Math.max(shift ? PAD - p.x : 0, p.x + PAD - stage.width(), 0), Math.max(0, (MAX_CANVAS_SIZE - stage.width()) / 2));
-    const dy = Math.min(Math.max(shift ? PAD - p.y : 0, p.y + PAD - stage.height(), 0), Math.max(0, (MAX_CANVAS_SIZE - stage.height()) / 2));
+    const { width, height } = coordSize();
+    const dx = Math.min(Math.max(shift ? PAD - p.x : 0, p.x + PAD - width, 0), Math.max(0, (MAX_CANVAS_SIZE - width) / 2));
+    const dy = Math.min(Math.max(shift ? PAD - p.y : 0, p.y + PAD - height, 0), Math.max(0, (MAX_CANVAS_SIZE - height) / 2));
     if (!dx && !dy) return p;
-    for (const n of liveNodes()) n.position({ x: n.x() + dx, y: n.y() + dy });
-    center.position({ x: center.x() + dx, y: center.y() + dy });
-    stage.width(stage.width() + 2 * dx);
-    stage.height(stage.height() + 2 * dy);
+    shiftAll(dx, dy);
+    setStageSize(width + 2 * dx, height + 2 * dy);
     layer.batchDraw();
     anchorLayer.batchDraw();
     return { x: p.x + dx, y: p.y + dy };
@@ -147,7 +171,9 @@ export function initViewport(ctx: EditorContext): void {
 
 
   function applyZoom(scale: number, x: number, y: number): void {
+    const { width, height } = coordSize(); // capture before changing the zoom
     stage.scale({ x: scale, y: scale });
+    setStageSize(width, height); // container = coord size x zoom, so the whole stage stays visible
     stage.position({ x, y });
     const zoomLabel = $('zoomLabel') as HTMLSpanElement | null;
     if (zoomLabel) zoomLabel.textContent = `${Math.round(scale * 100)}%`;
@@ -157,8 +183,9 @@ export function initViewport(ctx: EditorContext): void {
   function fitZoom(): void {
     const availW = Math.max(50, wrap.clientWidth - 32);
     const availH = Math.max(50, wrap.clientHeight - 32);
-    const scale = Math.min(1, Math.max(0.25, availW / stage.width(), availH / stage.height()));
-    applyZoom(scale, (stage.width() - stage.width() * scale) / 2, (stage.height() - stage.height() * scale) / 2);
+    const { width, height } = coordSize();
+    const scale = Math.min(1, Math.max(0.25, availW / width, availH / height));
+    applyZoom(scale, 0, 0);
     wrap.scrollTo(0, 0);
   }
   function actualSize(): void {
@@ -170,13 +197,16 @@ export function initViewport(ctx: EditorContext): void {
    *  With `crop` (Ctrl+C / save), export only that rect of stage coords —
    *  the live-element bounding box, anchor excluded — not the whole stage. */
   function exportDataUrl(crop?: Rect): string {
-    const region = crop ?? { x: 0, y: 0, width: stage.width(), height: stage.height() };
+    const { width, height } = coordSize();
+    const region = crop ?? { x: 0, y: 0, width, height };
     const scale = stage.scaleX();
     const pos = { x: stage.x(), y: stage.y() };
     stage.scale({ x: 1, y: 1 });
+    setStageSize(width, height);
     stage.position({ x: 0, y: 0 });
     const dataUrl = stage.toDataURL({ x: region.x, y: region.y, width: region.width, height: region.height, pixelRatio: 1 });
     stage.scale({ x: scale, y: scale });
+    setStageSize(width, height);
     stage.position(pos);
     layer.batchDraw();
     const eraseRects = layer.children
@@ -205,6 +235,8 @@ export function initViewport(ctx: EditorContext): void {
   hooks.liveBoundsFor = liveBoundsFor;
   hooks.boundDrag = boundDrag;
   hooks.ensureStageContains = ensureStageContains;
+  hooks.coordSize = coordSize;
+  hooks.setStageSize = setStageSize;
   hooks.applyZoom = applyZoom;
   hooks.fitZoom = fitZoom;
   hooks.actualSize = actualSize;

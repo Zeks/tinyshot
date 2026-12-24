@@ -51,7 +51,9 @@ body { display: flex; flex-direction: column; overflow: hidden; }
 
 #incompatibleNotice { padding: 8px 12px; background: #fde8e8; border-bottom: 1px solid #d33; color: #7a0d0d; font-size: 13px; }
 #canvasWrap { flex: 1; overflow: auto; background: #ddd; display: flex; align-items: flex-start; justify-content: center; padding: 16px; }
-#stageHolder { position: relative; }
+/* margin:auto (not justify-content:center) so a stage larger than the wrap
+   scrolls from the top-left instead of clipping unreachable overflow. */
+#stageHolder { position: relative; margin: 0 auto; }
 /* Editable canvas area: white/light-grey transparency checkerboard, so the
    solid-coloured edge of an image is visible the moment you reach it. The
    stage canvas itself is transparent, so exports are unaffected. */

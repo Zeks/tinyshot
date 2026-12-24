@@ -70,8 +70,8 @@ export function initPersistence(ctx: EditorContext): void {
     // invisible anchor in a stage at least 3x its size, so dragging it
     // left/up grows the canvas exactly like dragging a rectangle.
     const size = initialStageSize(img.naturalWidth, img.naturalHeight);
-    stage.width(size.width);
-    stage.height(size.height);
+    hooks.applyZoom(1, 0, 0);
+    hooks.setStageSize(size.width, size.height);
     center.position({ x: size.width / 2, y: size.height / 2 });
     const at = centeredPosition(size.width, size.height, img.naturalWidth, img.naturalHeight);
     const node = new KonvaGlobal.Image({ image: state.baseImage, x: at.x, y: at.y, width: state.baseImage.naturalWidth, height: state.baseImage.naturalHeight, draggable: true });

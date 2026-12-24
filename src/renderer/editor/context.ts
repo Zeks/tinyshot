@@ -51,6 +51,8 @@ export interface Hooks {
   liveBoundsFor(nodes: Konva.Node[]): Rect | null;
   boundDrag(node: Konva.Node, pos: { x: number; y: number }): { x: number; y: number };
   ensureStageContains(p: { x: number; y: number }, shift: boolean): { x: number; y: number };
+  coordSize(): { width: number; height: number };
+  setStageSize(width: number, height: number): void;
   applyZoom(scale: number, x: number, y: number): void;
   fitZoom(): void;
   actualSize(): void;
