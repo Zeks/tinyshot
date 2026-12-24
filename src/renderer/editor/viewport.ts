@@ -1,5 +1,5 @@
 ﻿import type Konva from 'konva';
-import { symmetricGrowth, unionBounds, unzoomPoint, zoomPoint, type Rect } from '../shared/geometry.js';
+import { MAX_CANVAS_SIZE, clampRectToMax, symmetricGrowth, unionBounds, unzoomPoint, zoomPoint, type Rect } from '../shared/geometry.js';
 import { $, KonvaGlobal, type EditorContext } from './context.js';
 import { kindOf } from './types.js';
 
@@ -57,13 +57,28 @@ export function initViewport(ctx: EditorContext): void {
     }
     const union = liveBounds();
     if (union) expandBy(union);
+    clampNodes();
+  }
+
+  /** Clamp every live node's borders inside the MAX_CANVAS_SIZE square
+   *  (resize moves: the node itself may have been placed past the limit). */
+  function clampNodes(): void {
+    for (const n of liveNodes()) {
+      const r = n.getClientRect({ relativeTo: stage });
+      if (r.width <= 0 || r.height <= 0) continue;
+      const c = clampRectToMax(r);
+      if (c.x !== r.x || c.y !== r.y) n.position({ x: n.x() + (c.x - r.x), y: n.y() + (c.y - r.y) });
+    }
+    layer.batchDraw();
   }
 
   /** Live, during a drag/resize: grow the stage to the union of ALL live
-   *  nodes (the dragged one is already placed when this fires). */
+   *  nodes (the dragged one is already placed when this fires), capped at
+   *  MAX_CANVAS_SIZE, then clamp borders back inside it. */
   function growCanvas(): void {
     const union = liveBounds();
     if (union) expandBy(union);
+    clampNodes();
   }
 
   /** dragBoundFunc: grow the stage symmetrically for the union as it would be
@@ -84,15 +99,21 @@ export function initViewport(ctx: EditorContext): void {
     const union = unionBounds(rects);
     if (!union) return pos;
     const { dx, dy } = expandBy(union, node);
-    return { x: pos.x + dx, y: pos.y + dy };
+    const ret = { x: pos.x + dx, y: pos.y + dy };
+    // Physical limit: once the stage is capped, growth alone cannot keep the
+    // node inside — clamp its borders to the MAX_CANVAS_SIZE square.
+    const r = node.getClientRect({ relativeTo: stage });
+    const at = { x: r.x + (ret.x - node.x()), y: r.y + (ret.y - node.y()), width: r.width, height: r.height };
+    const c = clampRectToMax(at);
+    return { x: ret.x + (c.x - at.x), y: ret.y + (c.y - at.y) };
   }
 
   /** Grow the canvas symmetrically so `p` is inside it. Left/above growth
    *  only shifts when `shift` (draw start); the returned point is shifted
    *  along with everything else. */
   function ensureStageContains(p: { x: number; y: number }, shift: boolean): { x: number; y: number } {
-    const dx = Math.max(shift ? PAD - p.x : 0, p.x + PAD - stage.width(), 0);
-    const dy = Math.max(shift ? PAD - p.y : 0, p.y + PAD - stage.height(), 0);
+    const dx = Math.min(Math.max(shift ? PAD - p.x : 0, p.x + PAD - stage.width(), 0), Math.max(0, (MAX_CANVAS_SIZE - stage.width()) / 2));
+    const dy = Math.min(Math.max(shift ? PAD - p.y : 0, p.y + PAD - stage.height(), 0), Math.max(0, (MAX_CANVAS_SIZE - stage.height()) / 2));
     if (!dx && !dy) return p;
     for (const n of liveNodes()) n.position({ x: n.x() + dx, y: n.y() + dy });
     center.position({ x: center.x() + dx, y: center.y() + dy });

@@ -52,6 +52,10 @@ body { display: flex; flex-direction: column; overflow: hidden; }
 #incompatibleNotice { padding: 8px 12px; background: #fde8e8; border-bottom: 1px solid #d33; color: #7a0d0d; font-size: 13px; }
 #canvasWrap { flex: 1; overflow: auto; background: #ddd; display: flex; align-items: flex-start; justify-content: center; padding: 16px; }
 #stageHolder { position: relative; }
+/* Editable canvas area: white/light-grey transparency checkerboard, so the
+   solid-coloured edge of an image is visible the moment you reach it. The
+   stage canvas itself is transparent, so exports are unaffected. */
+#stageHolder .konvajs-content { background-image: conic-gradient(#ffffff 25%, #d9d9d9 0 50%, #ffffff 0 75%, #d9d9d9 0); background-size: 20px 20px; }
 #stageHolder .textEdit { position: absolute; z-index: 10; font-family: Arial, sans-serif; line-height: 1; background: transparent; border: 1px dashed #1a7f37; outline: none; padding: 0; margin: 0; resize: none; overflow: hidden; caret-color: #1a7f37; }
 #stageHolder .textCaret { position: absolute; z-index: 11; width: 4px; background: #1a7f37; pointer-events: none; animation: textBlink 1s steps(1) infinite; }
 @keyframes textBlink { 50% { opacity: 0; } }
