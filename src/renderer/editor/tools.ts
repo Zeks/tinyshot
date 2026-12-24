@@ -51,7 +51,9 @@ export function initTools(ctx: EditorContext): void {
     return new KonvaGlobal.Image({ image: img, x: r.x, y: r.y, width: r.width, height: r.height, draggable: true });
   }
 
-  /** After a text drag: show a blinking-caret textarea over the dragged area; Enter/blur commits it. */
+  /** After a text drag: show a blinking-caret textarea over the dragged area; Enter/blur commits it.
+   *  The box keeps the dragged width (text wraps there) but grows vertically
+   *  as lines wrap or Shift+Enter adds lines — never shrinking below the drag. */
   function startTextEdit(r: Rect): void {
     const fontSize = textFontSize(r.height);
     // The textarea is a DOM overlay in container px, so zoom the stage rect back out.
@@ -59,6 +61,7 @@ export function initTools(ctx: EditorContext): void {
     const d = hooks.zoom({ x: r.x, y: r.y });
     const ta = document.createElement('textarea');
     ta.className = 'textEdit';
+    ta.rows = 1; // height is content-driven (see grow below); the default 2 rows would mask one-line growth
     ta.style.left = `${d.x}px`;
     ta.style.top = `${d.y}px`;
     ta.style.width = `${r.width * scale}px`;
@@ -74,6 +77,17 @@ export function initTools(ctx: EditorContext): void {
     caretBar.style.top = `${d.y + 2}px`;
     caretBar.style.height = `${Math.max(4, r.height * scale - 4)}px`;
     holder.appendChild(caretBar);
+    // Grow (never shrink) to fit the content: wrapped lines and Shift+Enter
+    // newlines push scrollHeight past the dragged height.
+    let minHeight = r.height * scale;
+    const grow = (): void => {
+      ta.style.height = 'auto';
+      minHeight = Math.max(minHeight, ta.scrollHeight);
+      ta.style.height = `${minHeight}px`;
+      caretBar.style.height = `${Math.max(4, minHeight - 4)}px`;
+    };
+    ta.addEventListener('input', grow);
+    grow();
     let done = false;
     const finish = (commit: boolean): void => {
       if (done) return;
@@ -96,6 +110,8 @@ export function initTools(ctx: EditorContext): void {
       hooks.scheduleAutoSave();
     };
     ta.addEventListener('keydown', (e) => {
+      // Plain Enter commits; Shift+Enter falls through to the textarea's
+      // default newline, then the 'input' handler grows the box.
       if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); finish(true); }
       else if (e.key === 'Escape') finish(false);
     });
