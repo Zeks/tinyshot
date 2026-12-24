@@ -111,3 +111,17 @@ drawn position inherits the fraction.
 
 **Mitigation:** Assert drawn positions with a 1px tolerance, never
 `deepEqual` on raw coordinates.
+
+## 8. Flow tiles open on `click`, not `dblclick` (2026-12-25)
+
+**Symptom:** `relaunch` failed with "relaunch must rebuild separate nodes,
+not one flattened base" — the reopened file never opened, so `kinds`
+stayed `['base']` from the fresh capture.
+
+**Cause:** The test dispatched a synthetic `dblclick` on the flow tile,
+but `makeFlowImg` in `persistence.ts` only listens for `click`
+(a plain click opens the file; Ctrl/Shift clicks only select). No
+handler fires on `dblclick`, so `openFile` never ran.
+
+**Mitigation:** Dispatch `click` — assert current behaviour, not the
+double-click habit. Verified: 3 consecutive passes.
