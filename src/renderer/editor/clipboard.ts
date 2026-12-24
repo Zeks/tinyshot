@@ -72,11 +72,12 @@ export function initClipboard(ctx: EditorContext): void {
       const pastePixels = (): void => {
         hooks.pushUndo();
         void loadImage(clip.dataUrl!).then((img) => {
-          const offCanvas = p.x < 0 || p.y < 0 || p.x > stage.width() || p.y > stage.height();
+          const cs = hooks.coordSize();
+          const offCanvas = p.x < 0 || p.y < 0 || p.x > cs.width || p.y > cs.height;
           const node = new KonvaGlobal.Image({
             image: img,
-            x: offCanvas ? Math.max(0, (stage.width() - img.naturalWidth) / 2) : p.x,
-            y: offCanvas ? Math.max(0, (stage.height() - img.naturalHeight) / 2) : p.y,
+            x: offCanvas ? Math.max(0, (cs.width - img.naturalWidth) / 2) : p.x,
+            y: offCanvas ? Math.max(0, (cs.height - img.naturalHeight) / 2) : p.y,
             width: img.naturalWidth, height: img.naturalHeight, draggable: true,
           });
           tag(node, 'paste');

@@ -126,8 +126,7 @@ export function initScene(ctx: EditorContext): void {
       // so fitCanvas below does not grow the leftover 800x600 stage and
       // shift every restored node by the overflow.
       const size = initialStageSize(s.width * (s.scaleX || 1), s.height * (s.scaleY || 1));
-      stage.width(size.width);
-      stage.height(size.height);
+      hooks.setStageSize(size.width, size.height);
       center.position({ x: size.width / 2, y: size.height / 2 });
     }
     layer.batchDraw();
