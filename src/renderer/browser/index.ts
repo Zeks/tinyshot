@@ -9,6 +9,7 @@ const $ = <T extends HTMLElement>(id: string): T => document.getElementById(id) 
 const treeEl = $('tree');
 const gridEl = $('grid');
 const gridTitle = $('gridTitle');
+const appBarCount = $('appBarCount');
 const emptyEl = $('empty');
 const thumbSize = $<HTMLInputElement>('thumbSize');
 const thumbOut = $<HTMLOutputElement>('thumbOut');
@@ -94,6 +95,7 @@ async function loadGrid(): Promise<void> {
   if (!target) { files = []; renderGrid(); return; }
   files = await window.tinyshot.browserList(target);
   if (gen !== listGen) return; // a newer selection superseded this load
+  appBarCount.textContent = `${files.length} screenshot${files.length === 1 ? '' : 's'}`;
   renderGrid();
 }
 
@@ -205,13 +207,26 @@ function clickCell(file: string, e: MouseEvent): void {
   gridEl.querySelectorAll('.cell').forEach((c) => c.classList.toggle('selected', selected.has((c as HTMLElement).dataset.file!)));
 }
 
-thumbSize.addEventListener('input', () => {
-  thumbPx = Number(thumbSize.value);
+let thumbRenderTimer = 0;
+/** Resize thumbnails live; re-request decodes once the size settles. */
+function setThumbPx(px: number): void {
+  thumbPx = Math.min(600, Math.max(40, Math.round(px / 10) * 10));
+  thumbSize.value = String(thumbPx);
   thumbOut.textContent = `${thumbPx}px`;
   gridEl.style.setProperty('--thumb', `${thumbPx}px`);
   localStorage.setItem('browserThumbSize', String(thumbPx));
-  renderGrid(); // re-request thumbnails at the new size
-});
+  clearTimeout(thumbRenderTimer);
+  thumbRenderTimer = window.setTimeout(renderGrid, 120);
+}
+
+thumbSize.addEventListener('input', () => setThumbPx(Number(thumbSize.value)));
+
+// Ctrl+wheel zooms thumbnails (plain wheel still scrolls).
+gridEl.addEventListener('wheel', (e) => {
+  if (!e.ctrlKey) return;
+  e.preventDefault();
+  setThumbPx(thumbPx * (e.deltaY < 0 ? 1.1 : 0.9));
+}, { passive: false });
 
 window.addEventListener('keydown', (e) => {
   if ((e.ctrlKey || e.metaKey) && e.code === 'KeyC' && !e.shiftKey) {

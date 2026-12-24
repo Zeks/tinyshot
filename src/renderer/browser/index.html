@@ -5,6 +5,12 @@
     <link rel="stylesheet" href="index.css" />
   </head>
   <body>
+    <header id="appBar">
+      <span class="logo">📸 TinyShot Browser</span>
+      <span class="hint">Double-click to open · <kbd>Ctrl</kbd>+<kbd>C</kbd> to copy</span>
+      <span class="spacer"></span>
+      <span class="hint" id="appBarCount"></span>
+    </header>
     <div id="layout">
       <aside id="treePane">
         <div class="paneHead">Folders</div>
@@ -14,7 +20,7 @@
         <div class="paneHead">
           <span id="gridTitle">All screenshots</span>
           <span class="spacer"></span>
-          <label>Thumbnail size <input id="thumbSize" type="range" min="40" max="600" step="10" /><output id="thumbOut"></output></label>
+          <span class="control"><label for="thumbSize">Thumbnail size</label><input id="thumbSize" type="range" min="40" max="600" step="10" /><output id="thumbOut"></output></span>
         </div>
         <div id="grid"></div>
         <p id="empty" hidden>No screenshots in this folder.</p>

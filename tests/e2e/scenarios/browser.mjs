@@ -20,6 +20,15 @@ export default async function () {
   await br.evalJs("const s = document.getElementById('thumbSize'); s.value = '40'; s.dispatchEvent(new Event('input')); '40'");
   await wait(600);
   assert.equal(await br.evalJs("document.getElementById('thumbOut').textContent"), '40px');
+  // Ctrl+wheel zooms thumbnails up (and plain wheel must not resize).
+  await br.evalJs("document.getElementById('grid').dispatchEvent(new WheelEvent('wheel', { deltaY: -120, ctrlKey: true, bubbles: true, cancelable: true })); 'zoomed'");
+  await wait(400);
+  assert.equal(await br.evalJs("document.getElementById('thumbOut').textContent"), '40px'); // 40*1.1 rounds to 40
+  await br.evalJs("(() => { const s = document.getElementById('thumbSize'); s.value = '200'; s.dispatchEvent(new Event('input')); return '200'; })()");
+  await wait(400);
+  await br.evalJs("document.getElementById('grid').dispatchEvent(new WheelEvent('wheel', { deltaY: -120, ctrlKey: true, bubbles: true, cancelable: true })); 'zoomed'");
+  await wait(400);
+  assert.equal(await br.evalJs("document.getElementById('thumbOut').textContent"), '220px');
   // 2. Double-click a thumbnail opens its canvas in the editor.
   const file = await br.evalJs("document.querySelector('#grid .cell')?.dataset.file ?? ''");
   await br.evalJs("document.querySelector('#grid .cell')?.dispatchEvent(new MouseEvent('dblclick', { bubbles: true })); 'dbl'");
