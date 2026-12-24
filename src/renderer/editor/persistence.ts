@@ -48,7 +48,9 @@ export function initPersistence(ctx: EditorContext): void {
       await window.tinyshot.saveEditor({ file, dataUrl, scene: encodeCanvas(items, state.appVersion) });
     });
     state.saveQueue = run.catch(() => {}); // a failed save must not jam the queue
-    return run;
+    // An edit installs the file at the front of the flow (its canvas mtime
+    // now beats every unedited screenshot); opening alone never does.
+    return run.then(() => promoteFlowFront(file));
   }
 
   async function saveAs(): Promise<void> {
@@ -238,6 +240,22 @@ export function initPersistence(ctx: EditorContext): void {
   }
   document.addEventListener('click', closeFlowMenu);
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeFlowMenu(); });
+
+  /** Move the just-edited file to the front of the flow without a full rebuild. */
+  async function promoteFlowFront(file: string): Promise<void> {
+    const idx = flowFiles.indexOf(file);
+    if (idx === 0) return;
+    if (idx > 0) {
+      flowFiles.splice(idx, 1);
+      flowFiles.unshift(file);
+      const img = flowEl.querySelector<HTMLImageElement>(`img[title="${CSS.escape(file)}"]`);
+      if (img) flowEl.prepend(img);
+      return;
+    }
+    // Not in the flow yet (older than the top 100 by original mtime):
+    // re-listing now puts it first, via its fresh canvas mtime.
+    await refreshFlow();
+  }
 
   async function refreshFlow(): Promise<void> {
     flowFiles = await window.tinyshot.listRecent(100);
