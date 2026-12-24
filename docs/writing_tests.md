@@ -1,0 +1,87 @@
+# Writing tests
+
+## Rule
+
+- **Read this file before writing any test.** Every entry below is a
+  framework-assumption failure that cost a debugging round.
+- **Every time a test fails because of an incorrect assumption about the
+  framework** (not because of the code under test), record it here before
+  moving on: date, symptom, cause, mitigation. A fix without its entry is
+  not done.
+
+Format per entry: `## N. <short title> (YYYY-MM-DD)` — **Symptom**, **Cause**,
+**Mitigation**.
+
+## 1. Konva listens on `.konvajs-content`, not on `stage.container()` (2026-12-24)
+
+**Symptom:** A synthetic `mousedown`/`mousemove`/`mouseup` drag on the stage
+did nothing: `stage.getPointerPosition()` was `null`, no `dragstart`, and the
+node stayed at its original position. The scenario failed with
+"node must follow the pointer".
+
+**Cause:** Konva binds its event listeners to the child div it creates
+(`.konvajs-content`, appended inside the container), not to
+`stage.container()` itself. Dispatching a `MouseEvent` on the container
+bubbles *upward* only, so the child listeners never fire. (Draw-tool drags
+still worked via the `canvasWrap` fallback listener in `tools.ts`, which is
+why `stageDrag` in the harness seemed fine.)
+
+**Mitigation:** Dispatch stage events on
+`stage.container().firstElementChild` (the `.konvajs-content` div).
+`mousemove`/`mouseup` may be dispatched anywhere that bubbles to `window`,
+where Konva's `DragAndDrop` listens — but `mousedown` must land on the
+content div.
+
+## 2. `src/shared` is the source of truth; the renderer copy is generated (2026-12-24)
+
+**Symptom:** Adding `stageSizeFor` to `src/renderer/shared/geometry.ts`
+left the unit test failing with `stageSizeFor is not a function` and the
+build failing with `TS2305: Module '"../shared/geometry.js"' has no exported
+member 'stageSizeFor'`.
+
+**Cause:** Unit tests import from `src/shared/geometry`, and
+`scripts/copy-shared.mjs` (run by `npm run build`) overwrites
+`src/renderer/shared/geometry.ts` from `src/shared/geometry.ts`. The
+renderer copy is gitignored; editing it is editing a build artifact.
+
+**Mitigation:** Edit only `src/shared/*.ts`. Run `npm.cmd run build` (which
+re-copies) before any build-dependent check.
+
+## 3. ESM imports on Windows need `file://` URLs (2026-12-24)
+
+**Symptom:** A single-scenario runner importing
+`from 'F:/tinyshot/tests/e2e/harness.mjs'` crashed immediately with
+`ERR_UNSUPPORTED_ESM_URL_SCHEME` (`protocol 'f:'`).
+
+**Cause:** Node's ESM loader only accepts `file:`, `data:` and `node:`
+schemes; a bare Windows path is not a URL.
+
+**Mitigation:** Use `'file:///F:/tinyshot/...'` or `pathToFileURL(...)`.
+`tests/e2e/run.mjs` does the latter.
+
+## 4. `tests/e2e/run.mjs` has no filter — it runs every scenario (2026-12-24)
+
+**Symptom:** Running the runner to check one scenario launched Electron
+for all 25+ scenarios (~2 min).
+
+**Cause:** `run.mjs` iterates the whole `tests/e2e/scenarios/` directory;
+there is no CLI filter.
+
+**Mitigation:** For a single scenario, use a small runner that imports
+`launch`/`kill`/`hotkey`/`wait` from `tests/e2e/harness.mjs` and imports
+only the one scenario file (see AGENTS.md: full suite only when asked).
+
+## 5. Konva drag position is absolute, recomputed every move (2026-12-24)
+
+**Symptom:** Shifting the dragged node inside a `dragmove` handler had no
+lasting effect — the node snapped back on the next `mousemove`.
+
+**Cause:** `DragAndDrop._setDragPosition` sets the node to
+`pointer - offset` captured at `dragstart`, every move. A handler-side
+`position()` shift is overwritten next event. (Shifting *other* nodes
+persists, which is why `dragBoundFunc` — shift the others, return the
+shifted position — works for left/up expansion.)
+
+**Mitigation:** To change where a drag lands, use `dragBoundFunc` and
+return the adjusted position; never rely on mutating the dragged node in
+`dragmove`.
