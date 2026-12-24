@@ -50,10 +50,11 @@ body { display: flex; flex-direction: column; overflow: hidden; }
 .saveAsBtn:active { transform: scale(0.95); box-shadow: none; }
 
 #incompatibleNotice { padding: 8px 12px; background: #fde8e8; border-bottom: 1px solid #d33; color: #7a0d0d; font-size: 13px; }
-#canvasWrap { flex: 1; overflow: auto; background: #ddd; display: flex; align-items: flex-start; justify-content: center; padding: 16px; }
-/* margin:auto (not justify-content:center) so a stage larger than the wrap
-   scrolls from the top-left instead of clipping unreachable overflow. */
-#stageHolder { position: relative; margin: 0 auto; }
+#canvasWrap { flex: 1; overflow: auto; background: #ddd; display: flex; align-items: flex-start; justify-content: flex-start; padding: 16px; }
+/* Top-left aligned, never centered: recentering on resize would shift the
+   stage under the cursor (and under a drag) after the position was measured.
+   Oversized stages scroll from the top-left. */
+#stageHolder { position: relative; margin: 0; }
 /* Editable canvas area: white/light-grey transparency checkerboard, so the
    solid-coloured edge of an image is visible the moment you reach it. The
    stage canvas itself is transparent, so exports are unaffected. */
