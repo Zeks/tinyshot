@@ -14,6 +14,7 @@ export interface AppState {
   overlayWins: Map<number, BrowserWindow>;
   editorWin: BrowserWindow | null;
   settingsWin: BrowserWindow | null;
+  browserWin: BrowserWindow | null;
   settings: Settings;
   currentEditorFile: string;
   /** Frozen snapshots between hotkey and accept/cancel; cleared on either. */
@@ -28,6 +29,7 @@ export function createState(): AppState {
     overlayWins: new Map(),
     editorWin: null,
     settingsWin: null,
+    browserWin: null,
     settings: { ...DEFAULT_SETTINGS },
     currentEditorFile: '',
     snapshots: new Map(),

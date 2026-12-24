@@ -1,7 +1,8 @@
-import { app, ClipboardItem, clipboard, dialog, ipcMain } from 'electron';
+import { app, ClipboardItem, clipboard, dialog, ipcMain, nativeImage } from 'electron';
 import fs from 'node:fs';
 import { randomBytes } from 'node:crypto';
 import path from 'node:path';
+import { buildTree, listPngs, type BrowserTreeNode } from './browser';
 import type { Rect } from '../shared/geometry';
 import { CANVAS_FORMAT, parseSemVer } from '../shared/canvasFormat';
 import { buildUploadPath, canvasPathFor, preservedCanvasPathFor, preservedScenePathFor, refCandidates, scenePathFor, scrapPathFor, tempPathFor } from '../shared/naming';
@@ -13,6 +14,7 @@ import { registerHotkey, saveSettings, writeAtomic, type AppState } from './stat
 export interface IpcDeps {
   openEditor: (file: string, displayId?: number) => void;
   showOverlay: () => void;
+  openBrowser: (state: AppState) => void;
 }
 
 function registerSettingsIpc(state: AppState, deps: IpcDeps): void {
@@ -223,9 +225,62 @@ function registerClipboardIpc(): void {
   });
 }
 
+function registerBrowserIpc(state: AppState, deps: IpcDeps): void {
+  ipcMain.handle('browser:openWindow', () => deps.openBrowser(state));
+  ipcMain.handle('browser:root', () => state.settings.targetFolder);
+  ipcMain.handle('browser:tree', (): BrowserTreeNode[] => buildTree(state.settings.targetFolder));
+  ipcMain.handle('browser:list', (_e, dir: string) => {
+    // Only ever list under the target folder (untrusted renderer input).
+    const root = path.resolve(state.settings.targetFolder);
+    const target = path.resolve(String(dir ?? ''));
+    if (target !== root && !target.startsWith(root + path.sep)) return [];
+    return listPngs(target);
+  });
+  const thumbCache = new Map<string, string>();
+  ipcMain.handle('browser:thumb', (_e, args: { file: string; width: number }) => {
+    const width = Math.min(600, Math.max(40, Math.round(args.width) || 180));
+    const key = `${args.file}|${width}`;
+    const hit = thumbCache.get(key);
+    if (hit) return hit;
+    if (!fs.existsSync(args.file)) return null;
+    const img = nativeImage.createFromPath(args.file);
+    if (img.isEmpty()) return null;
+    const dataUrl = img.resize({ width }).toDataURL();
+    if (thumbCache.size > 500) thumbCache.clear();
+    thumbCache.set(key, dataUrl);
+    return dataUrl;
+  });
+  ipcMain.handle('browser:open', (_e, file: string) => {
+    if (typeof file === 'string' && fs.existsSync(file)) deps.openEditor(file);
+  });
+  // Ctrl+C in the browser: flattened pixels of the first selection (for
+  // external apps) plus a draw-instruction payload of every selection as
+  // 'paste' refs, so Ctrl+V in any canvas rebuilds them by reference.
+  ipcMain.handle('browser:copy', async (_e, files: string[]) => {
+    const valid = (Array.isArray(files) ? files : []).filter((f) => typeof f === 'string' && fs.existsSync(f));
+    if (!valid.length) return;
+    const items = valid.map((file) => {
+      const png = fs.readFileSync(file);
+      const dims = pngDimensions(png);
+      const parts = file.split(/[\\/]+/);
+      const idx = Math.max(parts.lastIndexOf('screenshots'), parts.lastIndexOf('uploads'));
+      return {
+        kind: 'paste', x: 0, y: 0, width: dims?.width ?? 1, height: dims?.height ?? 1, scaleX: 1, scaleY: 1,
+        ref: { stem: parts[parts.length - 1].replace(/\.png$/i, ''), dateFolder: idx >= 0 && /^\d{8}$/.test(parts[idx + 1] ?? '') ? parts[idx + 1] : '' },
+      };
+    });
+    const payload = JSON.stringify({ format: CANVAS_FORMAT, appVersion: app.getVersion(), savedAt: new Date().toISOString(), uuid: randomBytes(16).toString('hex'), items });
+    await clipboard.write([new ClipboardItem({
+      'image/png': new Blob([fs.readFileSync(valid[0])], { type: 'image/png' }),
+      'application/x-tinyshot-scene': payload,
+    })]);
+  });
+}
+
 export function registerIpc(state: AppState, deps: IpcDeps): void {
   registerSettingsIpc(state, deps);
   registerOverlayIpc(state, deps);
   registerEditorIpc(state);
   registerClipboardIpc();
+  registerBrowserIpc(state, deps);
 }

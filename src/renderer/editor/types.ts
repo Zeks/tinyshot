@@ -14,10 +14,10 @@ export interface Serialized {
   points?: number[]; blurRadius?: number;
 }
 
-/** `{stem, dateFolder}` for a screenshot path (no node:path in the renderer). */
+/** `{stem, dateFolder}` for a screenshot/upload path (no node:path in the renderer). */
 export function refOf(file: string): ImageRef {
   const parts = file.split(/[\\/]+/);
-  const idx = parts.lastIndexOf('screenshots');
+  const idx = Math.max(parts.lastIndexOf('screenshots'), parts.lastIndexOf('uploads'));
   const stem = parts[parts.length - 1].replace(/\.png$/i, '');
   const next = idx >= 0 ? parts[idx + 1] ?? '' : '';
   return { stem, dateFolder: /^\d{8}$/.test(next) ? next : '' };

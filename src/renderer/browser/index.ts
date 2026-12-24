@@ -1,0 +1,229 @@
+interface TreeNode {
+  name: string;
+  path: string;
+  count: number;
+  children: TreeNode[];
+}
+
+const $ = <T extends HTMLElement>(id: string): T => document.getElementById(id) as T;
+const treeEl = $('tree');
+const gridEl = $('grid');
+const gridTitle = $('gridTitle');
+const emptyEl = $('empty');
+const thumbSize = $<HTMLInputElement>('thumbSize');
+const thumbOut = $<HTMLOutputElement>('thumbOut');
+
+let thumbPx = Number(localStorage.getItem('browserThumbSize')) || 180;
+thumbPx = Math.min(600, Math.max(40, thumbPx));
+thumbSize.value = String(thumbPx);
+thumbOut.textContent = `${thumbPx}px`;
+gridEl.style.setProperty('--thumb', `${thumbPx}px`);
+
+let selectedDir: string | null = null;
+let files: string[] = [];
+let selected = new Set<string>();
+let anchorFile: string | null = null;
+let listGen = 0;
+
+function renderTree(nodes: TreeNode[], parent: HTMLElement, depth: number, expanded: Set<string>): void {
+  for (const node of nodes) {
+    const row = document.createElement('div');
+    row.className = 'treeRow';
+    row.style.paddingLeft = `${6 + depth * 16}px`;
+    row.dataset.path = node.path;
+    const twisty = document.createElement('span');
+    twisty.className = 'twisty';
+    twisty.textContent = node.children.length ? (expanded.has(node.path) ? '▾' : '▸') : '·';
+    const label = document.createElement('span');
+    label.textContent = node.name;
+    const count = document.createElement('span');
+    count.className = 'count';
+    count.textContent = String(node.count);
+    row.append(twisty, label, count);
+    row.addEventListener('click', (e) => {
+      if (node.children.length && (e.target as HTMLElement) === twisty) {
+        if (expanded.has(node.path)) expanded.delete(node.path); else expanded.add(node.path);
+        void loadTree(expanded);
+        return;
+      }
+      selectDir(node);
+    });
+    parent.appendChild(row);
+    if (node.children.length && expanded.has(node.path)) {
+      const kids = document.createElement('div');
+      parent.appendChild(kids);
+      renderTree(node.children, kids, depth + 1, expanded);
+    }
+  }
+}
+
+async function loadTree(expanded: Set<string>): Promise<void> {
+  const nodes = (await window.tinyshot.browserTree()) as unknown as TreeNode[];
+  treeEl.replaceChildren();
+  // Root row: every screenshot under the target folder.
+  const root = document.createElement('div');
+  root.className = 'treeRow';
+  root.dataset.path = '';
+  root.innerHTML = '<span class="twisty">▾</span><span>All screenshots</span>';
+  root.addEventListener('click', () => selectDir(null));
+  treeEl.appendChild(root);
+  renderTree(nodes, treeEl, 0, expanded);
+  if (selectedDir) {
+    treeEl.querySelector(`.treeRow[data-path="${CSS.escape(selectedDir)}"]`)?.classList.add('selected');
+  } else {
+    root.classList.add('selected');
+  }
+}
+
+function selectDir(node: TreeNode | null): void {
+  selectedDir = node?.path ?? null;
+  gridTitle.textContent = node ? node.name : 'All screenshots';
+  treeEl.querySelectorAll('.treeRow').forEach((r) => r.classList.remove('selected'));
+  const row = node ? treeEl.querySelector(`.treeRow[data-path="${CSS.escape(node.path)}"]`) : treeEl.firstElementChild;
+  row?.classList.add('selected');
+  selected.clear();
+  anchorFile = null;
+  void loadGrid();
+}
+
+let rootPath: string | null = null;
+
+async function loadGrid(): Promise<void> {
+  const gen = ++listGen;
+  const target = selectedDir ?? rootPath;
+  if (!target) { files = []; renderGrid(); return; }
+  files = await window.tinyshot.browserList(target);
+  if (gen !== listGen) return; // a newer selection superseded this load
+  renderGrid();
+}
+
+// Windowed rendering: only the first batch (viewport + overscan rows) exists
+// in the DOM; scrolling appends the next batch. Thumbnails decode in main,
+// so they go through a concurrency-limited queue sorted by distance to the
+// viewport centre — visible thumbnails first, then the nearest below.
+let renderedCount = 0;
+let thumbQueue: HTMLImageElement[] = [];
+let thumbActive = 0;
+let thumbGen = 0;
+
+function batchSize(): number {
+  const cols = Math.max(1, Math.floor((gridEl.clientWidth - 24) / (thumbPx + 12)));
+  const rowH = thumbPx * 0.625 + 36; // 16/10 thumbs + label/padding
+  const rows = Math.ceil(gridEl.clientHeight / rowH) + 2; // + overscan
+  return Math.min(200, Math.max(24, cols * rows));
+}
+
+function pumpThumbs(): void {
+  const centre = gridEl.getBoundingClientRect();
+  const cy = centre.top + centre.height / 2;
+  thumbQueue.sort((a, b) => {
+    const d = (img: HTMLImageElement): number => {
+      const r = img.getBoundingClientRect();
+      return Math.abs(r.top + r.height / 2 - cy);
+    };
+    return d(a) - d(b);
+  });
+  while (thumbActive < 3 && thumbQueue.length) {
+    const img = thumbQueue.shift()!;
+    const gen = thumbGen;
+    thumbActive++;
+    void window.tinyshot.browserThumb({ file: img.dataset.file!, width: thumbPx }).then((src) => {
+      thumbActive--;
+      if (gen === thumbGen && src && img.isConnected) img.src = src;
+      pumpThumbs();
+    }).catch(() => { thumbActive--; pumpThumbs(); });
+  }
+}
+
+function resetGrid(): void {
+  thumbGen++;
+  thumbQueue = [];
+  thumbActive = 0;
+  renderedCount = 0;
+  gridEl.replaceChildren();
+  emptyEl.hidden = files.length > 0;
+}
+
+function appendBatch(): void {
+  if (renderedCount >= files.length) return;
+  const slice = files.slice(renderedCount, renderedCount + batchSize());
+  renderedCount += slice.length;
+  for (const file of slice) {
+    const cell = document.createElement('div');
+    cell.className = 'cell';
+    cell.dataset.file = file;
+    const img = document.createElement('img');
+    img.dataset.file = file;
+    img.alt = file.split(/[\\/]/).pop() ?? '';
+    const name = document.createElement('div');
+    name.className = 'name';
+    name.textContent = img.alt;
+    cell.append(img, name);
+    cell.addEventListener('click', (e) => clickCell(file, e));
+    cell.addEventListener('dblclick', () => void window.tinyshot.browserOpen(file));
+    gridEl.appendChild(cell);
+    thumbQueue.push(img);
+  }
+  pumpThumbs();
+}
+
+/** Append batches until the viewport + overscan is filled (layout is
+ *  stable: placeholder images have a fixed aspect-ratio). */
+function fillViewport(): void {
+  while (renderedCount < files.length && gridEl.scrollHeight - gridEl.scrollTop <= gridEl.clientHeight + 500) {
+    appendBatch();
+  }
+}
+
+let scrollRaf = 0;
+gridEl.addEventListener('scroll', () => {
+  if (scrollRaf) return;
+  scrollRaf = requestAnimationFrame(() => {
+    scrollRaf = 0;
+    if (gridEl.scrollTop + gridEl.clientHeight >= gridEl.scrollHeight - 500) fillViewport();
+  });
+});
+
+function renderGrid(): void {
+  resetGrid();
+  gridEl.scrollTop = 0;
+  fillViewport();
+}
+
+function clickCell(file: string, e: MouseEvent): void {
+  if (e.shiftKey && anchorFile && files.includes(anchorFile)) {
+    const a = files.indexOf(anchorFile);
+    const b = files.indexOf(file);
+    selected = new Set(files.slice(Math.min(a, b), Math.max(a, b) + 1));
+  } else if (e.ctrlKey || e.metaKey) {
+    if (selected.has(file)) selected.delete(file); else selected.add(file);
+    anchorFile = file;
+  } else {
+    selected = new Set([file]);
+    anchorFile = file;
+  }
+  gridEl.querySelectorAll('.cell').forEach((c) => c.classList.toggle('selected', selected.has((c as HTMLElement).dataset.file!)));
+}
+
+thumbSize.addEventListener('input', () => {
+  thumbPx = Number(thumbSize.value);
+  thumbOut.textContent = `${thumbPx}px`;
+  gridEl.style.setProperty('--thumb', `${thumbPx}px`);
+  localStorage.setItem('browserThumbSize', String(thumbPx));
+  renderGrid(); // re-request thumbnails at the new size
+});
+
+window.addEventListener('keydown', (e) => {
+  if ((e.ctrlKey || e.metaKey) && e.code === 'KeyC' && !e.shiftKey) {
+    e.preventDefault();
+    const targets = selected.size ? [...selected] : anchorFile ? [anchorFile] : [];
+    if (targets.length) void window.tinyshot.browserCopy(targets);
+  }
+});
+
+void (async () => {
+  rootPath = await window.tinyshot.browserRoot();
+  const nodes = (await window.tinyshot.browserTree()) as unknown as TreeNode[];
+  await loadTree(new Set(nodes.map((n) => n.path))); // top-level folders expanded
+  void loadGrid();
+})();

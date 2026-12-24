@@ -1,0 +1,25 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <link rel="stylesheet" href="index.css" />
+  </head>
+  <body>
+    <div id="layout">
+      <aside id="treePane">
+        <div class="paneHead">Folders</div>
+        <div id="tree"></div>
+      </aside>
+      <main id="gridPane">
+        <div class="paneHead">
+          <span id="gridTitle">All screenshots</span>
+          <span class="spacer"></span>
+          <label>Thumbnail size <input id="thumbSize" type="range" min="40" max="600" step="10" /><output id="thumbOut"></output></label>
+        </div>
+        <div id="grid"></div>
+        <p id="empty" hidden>No screenshots in this folder.</p>
+      </main>
+    </div>
+    <script type="module" src="index.js"></script>
+  </body>
+</html>

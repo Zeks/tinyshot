@@ -226,6 +226,20 @@ and the editor rebuilds a `paste` node by ref (no base64 blob in the scene).
 `refCandidates`/`resolveRef` search `uploads/` and `scrap/uploads/` after
 `screenshots/`. Inline `src` paste remains only if the upload write fails.
 
+## Q26 — Screenshot browser window
+
+**Decision:** A separate `TinyShot Browser` window (tray + editor `Browse…`
+button, singleton). Left: scrollable folder tree (PNG-bearing dirs only,
+`canvases`/`temp` pruned, recursive PNG counts, top-level expanded). Right:
+scrollable grid of PNGs only (JSON never shown), newest first, thumbnails
+resized in main via `nativeImage` in windowed batches (viewport + overscan
+only, one batch per scroll) through a concurrency-3 queue sorted by distance
+to the viewport centre, so visible thumbnails decode first.
+Thumbnail width adjustable 40–600px (localStorage). Double-click opens the
+canvas; Ctrl+C (click / Ctrl+click / Shift+click selection) writes pixels of
+the first selection plus a draw-instruction payload of all selections as
+`paste` refs, so Ctrl+V in any canvas rebuilds them by reference.
+
 ## Q23 — Work on feature branches; ask before merging
 
 **Decision:** All work lands on a feature branch (e.g. `feature/<name>`), never

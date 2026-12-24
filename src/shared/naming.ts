@@ -61,10 +61,10 @@ export function refCandidates(targetFolder: string, stem: string, dateFolder: st
   return out;
 }
 
-/** Split a screenshot path into its target folder + date folder + stem. */
+/** Split a screenshot/upload path into its target folder + date folder + stem. */
 function parseScreenshotPath(file: string): { targetFolder: string; dateFolder: string; stem: string } {
   const parts = file.split(/[\\/]+/);
-  const idx = parts.lastIndexOf('screenshots');
+  const idx = Math.max(parts.lastIndexOf('screenshots'), parts.lastIndexOf('uploads'));
   const name = parts[parts.length - 1];
   const stem = name.replace(/\.png$/i, '');
   if (idx < 0) return { targetFolder: path.dirname(path.dirname(file)), dateFolder: '', stem };

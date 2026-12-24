@@ -30,6 +30,13 @@ export interface TinyshotApi {
   saveUpload(dataUrl: string): Promise<{ ref: { stem: string; dateFolder: string }; width: number; height: number; file: string } | null>;
   readChunk(file: string): Promise<string | null>;
   hasCanvas(file: string): Promise<boolean>;
+  openBrowserWindow(): Promise<void>;
+  browserRoot(): Promise<string>;
+  browserTree(): Promise<{ name: string; path: string; count: number; children: unknown[] }[]>;
+  browserList(dir: string): Promise<string[]>;
+  browserThumb(args: { file: string; width: number }): Promise<string | null>;
+  browserOpen(file: string): Promise<void>;
+  browserCopy(files: string[]): Promise<void>;
   onOverlayInit(cb: (args: { origin: { x: number; y: number }; dataUrl: string | null; cursor: { x: number; y: number } | null; cursorPng: string | null; cursorHotspot: { x: number; y: number }; cursorSize: { width: number; height: number }; cursorScaleFactor: number; cursorType: string; cursorMono: boolean; scaleFactor: number; withCursor: boolean }) => void): void;
   overlayMouse(type: string, x: number, y: number): void;
   onOverlayMouse(cb: (msg: { type: string; x: number; y: number }) => void): void;
@@ -67,6 +74,13 @@ const api: TinyshotApi = {
   saveUpload: (dataUrl) => ipcRenderer.invoke('editor:saveUpload', dataUrl),
   readChunk: (file) => ipcRenderer.invoke('editor:readChunk', file),
   hasCanvas: (file) => ipcRenderer.invoke('editor:hasCanvas', file),
+  openBrowserWindow: () => ipcRenderer.invoke('browser:openWindow'),
+  browserRoot: () => ipcRenderer.invoke('browser:root'),
+  browserTree: () => ipcRenderer.invoke('browser:tree'),
+  browserList: (dir) => ipcRenderer.invoke('browser:list', dir),
+  browserThumb: (args) => ipcRenderer.invoke('browser:thumb', args),
+  browserOpen: (file) => ipcRenderer.invoke('browser:open', file),
+  browserCopy: (files) => ipcRenderer.invoke('browser:copy', files),
   onOverlayInit: (cb) => ipcRenderer.on('overlay:init', (_e, args) => cb(args)),
   overlayMouse: (type, x, y) => ipcRenderer.send('overlay:mouse', { type, x, y }),
   onOverlayMouse: (cb) => ipcRenderer.on('overlay:mouse', (_e, msg) => cb(msg)),
