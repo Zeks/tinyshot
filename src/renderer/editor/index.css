@@ -50,6 +50,10 @@ body { display: flex; flex-direction: column; overflow: hidden; }
 .saveAsBtn:active { transform: scale(0.95); box-shadow: none; }
 
 #incompatibleNotice { padding: 8px 12px; background: #fde8e8; border-bottom: 1px solid #d33; color: #7a0d0d; font-size: 13px; }
+/* Scrollbars hidden: they imply the stage is a page, not a canvas. Scrolling
+   itself (wheel, drag, programmatic) still works. */
+#canvasWrap, #flow { scrollbar-width: none; -ms-overflow-style: none; }
+#canvasWrap::-webkit-scrollbar, #flow::-webkit-scrollbar { display: none; }
 #canvasWrap { flex: 1; overflow: auto; background: #ddd; display: flex; align-items: flex-start; justify-content: flex-start; padding: 16px; }
 /* Top-left aligned, never centered: recentering on resize would shift the
    stage under the cursor (and under a drag) after the position was measured.
