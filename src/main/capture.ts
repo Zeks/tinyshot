@@ -169,7 +169,6 @@ export function flowFreshness(file: string): number {
 }
 
 export function listRecent(state: AppState, limit: number): string[] {
-  const root = path.join(state.settings.targetFolder, 'screenshots');
   const files: { file: string; mtime: number }[] = [];
   const walk = (dir: string): void => {
     let entries: fs.Dirent[];
@@ -186,6 +185,17 @@ export function listRecent(state: AppState, limit: number): string[] {
       }
     }
   };
-  walk(root);
+  walk(path.join(state.settings.targetFolder, 'screenshots'));
+  // Legacy flat files live directly in the target folder (Windows' own
+  // `Screenshot YYYY-MM-DD hhmmss.png`): they belong in the flow too, or a
+  // browser-opened one is installed only until the next refreshFlow().
+  try {
+    for (const e of fs.readdirSync(state.settings.targetFolder, { withFileTypes: true })) {
+      if (e.isFile() && e.name.toLowerCase().endsWith('.png')) {
+        const full = path.join(state.settings.targetFolder, e.name);
+        files.push({ file: full, mtime: flowFreshness(full) });
+      }
+    }
+  } catch { /* no target folder */ }
   return files.sort((a, b) => b.mtime - a.mtime).slice(0, limit).map((f) => f.file);
 }

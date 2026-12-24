@@ -1,5 +1,6 @@
 import { app, globalShortcut } from 'electron';
 import fs from 'node:fs';
+import path from 'node:path';
 import { tempRoot } from '../shared/naming';
 import { createState, loadSettings, registerHotkey } from './state';
 import { createTray, openBrowser, openEditor, showOverlay } from './windows';
@@ -20,6 +21,21 @@ app.whenReady().then(() => {
   startCursorGrabber();
   // Reverted-canvas stashes only live until relaunch.
   fs.rmSync(tempRoot(state.settings.targetFolder), { recursive: true, force: true });
+  // Legacy flat files once mapped their canvases to <parent of target>/canvases
+  // (parseScreenshotPath used dirname(dirname(file))); fold those strays into
+  // <target>/canvases so their scenes resolve again.
+  const strayCanvases = path.join(path.dirname(state.settings.targetFolder), 'canvases');
+  try {
+    const dest = path.join(state.settings.targetFolder, 'canvases');
+    for (const name of fs.readdirSync(strayCanvases)) {
+      if (!/_canvas(\..*)?\.(png|json)$/i.test(name)) continue;
+      const target = path.join(dest, name);
+      if (!fs.existsSync(target)) {
+        fs.mkdirSync(dest, { recursive: true });
+        fs.renameSync(path.join(strayCanvases, name), target);
+      }
+    }
+  } catch { /* no stray canvases */ }
   registerIpc(state, {
     openEditor: (file, displayId, viaBrowser) => openEditor(state, file, displayId, viaBrowser),
     showOverlay: () => showOverlay(state),

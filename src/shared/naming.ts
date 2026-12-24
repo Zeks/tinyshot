@@ -58,17 +58,26 @@ export function refCandidates(targetFolder: string, stem: string, dateFolder: st
       ? path.join(targetFolder, 'scrap', sub, dateFolder, `${stem}.png`)
       : path.join(targetFolder, 'scrap', sub, `${stem}.png`));
   }
+  // Legacy flat layout: the file sits directly in the target folder (or its
+  // scrapheap mirror), with no screenshots/ or uploads/ segment at all.
+  out.push(path.join(targetFolder, `${stem}.png`));
+  out.push(path.join(targetFolder, 'scrap', `${stem}.png`));
   return out;
 }
 
 /** Split a screenshot/upload path into its target folder + date folder + stem. */
-function parseScreenshotPath(file: string): { targetFolder: string; dateFolder: string; stem: string } {
+function parseScreenshotPath(file: string): { targetFolder: string; dateFolder: string; stem: string; segmented: boolean } {
   const parts = file.split(/[\\/]+/);
   const idx = Math.max(parts.lastIndexOf('screenshots'), parts.lastIndexOf('uploads'));
   const name = parts[parts.length - 1];
   const stem = name.replace(/\.png$/i, '');
-  if (idx < 0) return { targetFolder: path.dirname(path.dirname(file)), dateFolder: '', stem };
-  return { targetFolder: parts.slice(0, idx).join(path.sep), dateFolder: parts[idx + 1] ?? '', stem };
+  // Legacy flat files sit directly in the target folder (e.g. Windows'
+  // `Screenshot 2025-06-20 004121.png`): the containing dir IS the target.
+  if (idx < 0) return { targetFolder: path.dirname(file), dateFolder: '', stem, segmented: false };
+  // Only a YYYYMMDD segment is a date folder; a flat `screenshots/<stem>.png`
+  // has the filename next instead.
+  const next = parts[idx + 1] ?? '';
+  return { targetFolder: parts.slice(0, idx).join(path.sep), dateFolder: /^\d{8}$/.test(next) ? next : '', stem, segmented: true };
 }
 
 /** canvases/YYYYMMDD/<stem>_canvas.png — the edited copy; the original is never altered. */
@@ -121,8 +130,9 @@ export function tempRoot(targetFolder: string): string {
 
 /** scrap/screenshots|canvases/YYYYMMDD/<name> — deleted screenshot + its canvas. */
 export function scrapPathFor(file: string, kind: 'screenshot' | 'canvas' | 'scene'): string {
-  const { targetFolder, dateFolder, stem } = parseScreenshotPath(file);
+  const { targetFolder, dateFolder, stem, segmented } = parseScreenshotPath(file);
   const name = kind === 'scene' ? `${stem}_canvas.json` : kind === 'canvas' ? `${stem}_canvas.png` : `${stem}.png`;
+  if (kind === 'screenshot' && !segmented) return path.join(targetFolder, 'scrap', name);
   const sub = kind === 'screenshot' ? 'screenshots' : 'canvases';
   return dateFolder
     ? path.join(targetFolder, 'scrap', sub, dateFolder, name)

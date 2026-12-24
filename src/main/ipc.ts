@@ -72,7 +72,7 @@ function registerEditorIpc(state: AppState): void {
   // Resolve a `{stem, dateFolder}` image reference: live screenshot first,
   // then the scrapheap (including dedup-renamed `<stem>-N.png` copies).
   ipcMain.handle('editor:resolveRef', (_e, ref: { stem: string; dateFolder: string }) => {
-    if (!/^[\w-]+$/.test(ref.stem) || (ref.dateFolder && !/^\d{8}$/.test(ref.dateFolder))) return null;
+    if (!/^[\w\-() ]+$/.test(ref.stem) || (ref.dateFolder && !/^\d{8}$/.test(ref.dateFolder))) return null;
     for (const candidate of refCandidates(state.settings.targetFolder, ref.stem, ref.dateFolder)) {
       if (fs.existsSync(candidate)) return readDataUrl(candidate);
     }

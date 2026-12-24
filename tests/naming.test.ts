@@ -29,12 +29,16 @@ describe('screenshot naming', () => {
       path.join('C:\\shots', 'scrap', 'screenshots', '20261223', '20261223_150405.png'),
       path.join('C:\\shots', 'uploads', '20261223', '20261223_150405.png'),
       path.join('C:\\shots', 'scrap', 'uploads', '20261223', '20261223_150405.png'),
+      path.join('C:\\shots', '20261223_150405.png'),
+      path.join('C:\\shots', 'scrap', '20261223_150405.png'),
     ]);
     expect(refCandidates('C:\\shots', 'old', '')).toEqual([
       path.join('C:\\shots', 'screenshots', 'old.png'),
       path.join('C:\\shots', 'scrap', 'screenshots', 'old.png'),
       path.join('C:\\shots', 'uploads', 'old.png'),
       path.join('C:\\shots', 'scrap', 'uploads', 'old.png'),
+      path.join('C:\\shots', 'old.png'),
+      path.join('C:\\shots', 'scrap', 'old.png'),
     ]);
   });
   it('places external pastes in uploads/YYYYMMDD/ with an upload_ prefix', () => {
@@ -51,6 +55,20 @@ describe('screenshot naming', () => {
     expect(canvasPathFor(path.join('C:\\shots', 'screenshots', '20261223', '20261223_150405.png'))).toBe(
       path.join('C:\\shots', 'canvases', '20261223', '20261223_150405_canvas.png'),
     );
+  });
+  it('maps a legacy flat file in the target folder to <target>/canvases/<stem>_canvas.png', () => {
+    // Windows' own `Screenshot YYYY-MM-DD hhmmss.png` sits directly in the
+    // target folder, with no screenshots/ segment: its canvas must land
+    // beside the other canvases, not in the parent folder's canvases/.
+    const file = path.join('C:\\shots', 'Screenshot 2025-06-20 004121.png');
+    expect(canvasPathFor(file)).toBe(path.join('C:\\shots', 'canvases', 'Screenshot 2025-06-20 004121_canvas.png'));
+    expect(scenePathFor(file)).toBe(path.join('C:\\shots', 'canvases', 'Screenshot 2025-06-20 004121_canvas.json'));
+    expect(scrapPathFor(file, 'screenshot')).toBe(path.join('C:\\shots', 'scrap', 'Screenshot 2025-06-20 004121.png'));
+    expect(scrapPathFor(file, 'canvas')).toBe(path.join('C:\\shots', 'scrap', 'canvases', 'Screenshot 2025-06-20 004121_canvas.png'));
+  });
+  it('treats a flat screenshots/<stem>.png as dateless, not a date folder named after the file', () => {
+    const file = path.join('C:\\shots', 'screenshots', 'old.png');
+    expect(canvasPathFor(file)).toBe(path.join('C:\\shots', 'canvases', 'old_canvas.png'));
   });
   it('maps a screenshot to canvases/YYYYMMDD/<stem>_canvas.json beside the flattened PNG', () => {
     expect(scenePathFor(path.join('C:\\shots', 'screenshots', '20261223', '20261223_150405.png'))).toBe(

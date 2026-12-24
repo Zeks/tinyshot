@@ -46,6 +46,20 @@ describe('listRecent flow freshness', () => {
     expect(listRecent(state as never, 100)).toEqual([old, fresh]);
   });
 
+  it('includes legacy flat files directly in the target folder, ordered by canvas freshness', () => {
+    const { root, state } = fixture();
+    const flat = path.join(root, 'Screenshot 2025-06-20 004121.png');
+    fs.writeFileSync(flat, 'png');
+    fs.utimesSync(flat, OLD, OLD);
+    const fresh = shot(root, '20261224', '20261224_000000.png', NEW);
+    expect(listRecent(state as never, 100)).toEqual([fresh, flat]);
+    const canvas = canvasPathFor(flat);
+    fs.mkdirSync(path.dirname(canvas), { recursive: true });
+    fs.writeFileSync(canvas, 'png');
+    fs.utimesSync(canvas, new Date(NEW.getTime() + 1000), new Date(NEW.getTime() + 1000));
+    expect(listRecent(state as never, 100)).toEqual([flat, fresh]);
+  });
+
   it('flowFreshness prefers the scene JSON when it is newest', () => {
     const { root } = fixture();
     const old = shot(root, '20250101', '20250101_000000.png', OLD);
