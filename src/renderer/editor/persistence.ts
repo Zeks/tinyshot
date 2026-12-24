@@ -84,7 +84,7 @@ export function initPersistence(ctx: EditorContext): void {
     refreshUndoButtons();
     if (state.currentFile) state.stateByFile.set(state.currentFile, hooks.serialize());
     state.currentFile = file;
-    $('fileName').textContent = file.split(/[\\/]/).pop() ?? file;
+    document.title = `TinyShot Editor — ${file.split(/[\\/]/).pop() ?? file}`;
     markActive(file);
     const notice = $('incompatibleNotice');
     notice.hidden = true;

@@ -5,7 +5,7 @@ export default async function () {
   const ed = await captureAndOpen(300, 300, 700, 500);
   await stageDrag(ed)('KeyR', 50, 50, 150, 110);
   await wait(900); // auto-save debounce (500ms) must write PNG + scene JSON
-  const stem = await ed.evalJs("document.getElementById('fileName').textContent");
+  const stem = await ed.evalJs("document.title.split(' — ').pop()");
   const file = await ed.evalJs(`[...document.querySelectorAll('#flow img')].find((i) => i.title.endsWith('${stem}')).title`);
   const scene = JSON.parse(await ed.evalJs(`window.tinyshot.readScene(${JSON.stringify(file)})`));
   assert.equal(scene.format, 2, 'scene must carry the current envelope format');

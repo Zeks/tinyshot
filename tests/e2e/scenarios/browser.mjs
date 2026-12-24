@@ -4,7 +4,7 @@ import { captureAndOpen, connect, hotkey, key, kinds, stageDrag, wait, waitForPa
 export default async function () {
   // 1. Make a screenshot, then open the browser from the editor.
   const ed = await captureAndOpen(300, 300, 700, 500);
-  const stem = await ed.evalJs("document.getElementById('fileName').textContent");
+  const stem = await ed.evalJs("document.title.split(' — ').pop()");
   await ed.evalJs("window.tinyshot.openBrowserWindow(); 'opened'");
   await wait(1500);
   const br = await connect(await waitForPage('browser'));
@@ -54,6 +54,24 @@ export default async function () {
   assert.ok((await br.evalJs("document.getElementById('tree').innerText")).includes('Everything (incl. scrap)'), 'root must admit it includes scrap');
   // 1d. The scrapped copy now shows a trash-can badge; plain Del needs a
   //     confirmation (cancelled here), confirmed Del removes it for good.
+  // Use the date folders directly: the root's first batch is legacy flat
+  // files (they sort first and scrap outside the target folder).
+  const selectTree = async (kind) => {
+    if (kind === 'scrap') {
+      // Date rows under scrap\screenshots only render once expanded.
+      await br.evalJs(`(() => { const row = [...document.querySelectorAll('#tree .treeRow')].find(r => { const p = r.dataset.path.split(/[\\\\/]/); return p[p.length - 2] === 'scrap' && p[p.length - 1] === 'screenshots'; }); const twisty = row?.querySelector('.twisty'); if (twisty && twisty.textContent === '▸') twisty.dispatchEvent(new MouseEvent('click', { bubbles: true })); return 'expand'; })()`);
+      await wait(1200);
+    }
+    await br.evalJs(`[...document.querySelectorAll('#tree .treeRow')].find(r => { const p = r.dataset.path.split(/[\\\\/]/); return p[p.length - 2] === 'screenshots' && p[p.length - 1] === ${JSON.stringify(stem.slice(0, 8))} && (p[p.length - 3] === 'scrap') === ${kind === 'scrap'}; })?.dispatchEvent(new MouseEvent('click', { bubbles: true })); 'dir'`);
+    await wait(1200);
+  };
+  const scrapFirstCell = async () => {
+    await br.evalJs("document.querySelector('#grid .cell')?.dispatchEvent(new MouseEvent('click', { bubbles: true })); 'sel'"); await wait(300);
+    await br.evalJs("document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Delete', code: 'Delete', bubbles: true })); 'del'"); await wait(1200);
+  };
+  await selectTree('live');
+  await scrapFirstCell();
+  await selectTree('scrap');
   const scrappedFile = await br.evalJs("document.querySelector('.cell.scrapped')?.dataset.file ?? ''");
   assert.ok(scrappedFile.includes('scrap'), `scrapped copy must remain in the grid, got ${scrappedFile}`);
   assert.ok(await br.evalJs("!!document.querySelector('.cell.scrapped .scrapBadge')"), 'scrapped thumbnail must show a trash-can badge');
@@ -67,8 +85,9 @@ export default async function () {
   await pressDelete(true, false);
   assert.ok(!(await br.evalJs(`[...document.querySelectorAll('#grid .cell')].some(c => c.dataset.file === ${JSON.stringify(scrappedFile)})`)), 'confirmed Delete must remove the scrapped file permanently');
   // Shift+Del on a scrapped file skips the confirmation entirely.
-  await br.evalJs("document.querySelector('#grid .cell')?.dispatchEvent(new MouseEvent('click', { bubbles: true })); 'sel'"); await wait(300);
-  await br.evalJs("document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Delete', code: 'Delete', bubbles: true })); 'del'"); await wait(1200);
+  await selectTree('live');
+  await scrapFirstCell();
+  await selectTree('scrap');
   const scrapped2 = await br.evalJs("document.querySelector('.cell.scrapped')?.dataset.file ?? ''");
   assert.ok(scrapped2.includes('scrap'), 'second delete must leave a scrapped copy');
   await pressDelete(false, true);
