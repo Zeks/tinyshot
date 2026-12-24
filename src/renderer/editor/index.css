@@ -50,6 +50,7 @@ body { display: flex; flex-direction: column; overflow: hidden; }
 .saveAsBtn:hover { background: #e8f2ea; transform: translateY(-1px); box-shadow: 0 2px 6px rgba(0, 0, 0, 0.12); }
 .saveAsBtn:active { transform: scale(0.95); box-shadow: none; }
 
+#incompatibleNotice { padding: 8px 12px; background: #fde8e8; border-bottom: 1px solid #d33; color: #7a0d0d; font-size: 13px; }
 #canvasWrap { flex: 1; overflow: auto; background: #ddd; display: flex; align-items: flex-start; justify-content: center; padding: 16px; }
 #stageHolder { position: relative; }
 #stageHolder .textEdit { position: absolute; z-index: 10; font-family: Arial, sans-serif; line-height: 1; background: transparent; border: 1px dashed #1a7f37; outline: none; padding: 0; margin: 0; resize: none; overflow: hidden; caret-color: #1a7f37; }

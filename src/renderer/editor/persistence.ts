@@ -1,6 +1,7 @@
 ﻿import type Konva from 'konva';
 import { $, KonvaGlobal, type EditorContext } from './context.js';
-import { loadImage, refOf, setRef, tag, type Serialized } from './types.js';
+import { encodeCanvas, parseCanvas } from './canvasFormat.js';
+import { loadImage, refOf, setRef, tag } from './types.js';
 
 export function initPersistence(ctx: EditorContext): void {
   const { layer, tr, state, undoStack, hooks, flowEl } = ctx;
@@ -44,7 +45,7 @@ export function initPersistence(ctx: EditorContext): void {
       // every annotation on top of itself.
       const base = items.find((i) => i.kind === 'base');
       if (base && !base.ref) base.src = await window.tinyshot.readOriginal(file);
-      await window.tinyshot.saveEditor({ file, dataUrl, scene: JSON.stringify({ v: 1, savedAt: new Date().toISOString(), items }) });
+      await window.tinyshot.saveEditor({ file, dataUrl, scene: encodeCanvas(items, state.appVersion) });
     });
     state.saveQueue = run.catch(() => {}); // a failed save must not jam the queue
     return run;
@@ -85,6 +86,8 @@ export function initPersistence(ctx: EditorContext): void {
     state.currentFile = file;
     $('fileName').textContent = file.split(/[\\/]/).pop() ?? file;
     markActive(file);
+    const notice = $('incompatibleNotice');
+    notice.hidden = true;
     const saved = state.stateByFile.get(file);
     if (saved) {
       await hooks.restore(saved, isStale);
@@ -94,15 +97,23 @@ export function initPersistence(ctx: EditorContext): void {
     const scene = await window.tinyshot.readScene(file);
     if (isStale()) return;
     if (scene) {
-      try {
-        const parsed = JSON.parse(scene) as Serialized[] | { v?: number; savedAt?: string; items?: Serialized[] };
-        const items = Array.isArray(parsed) ? parsed : parsed.items ?? []; // legacy bare-array scenes still load
-        if (items.length) {
-          state.stateByFile.set(file, items);
-          await hooks.restore(items, isStale);
-          return;
-        }
-      } catch { /* corrupt scene: fall through to the flattened canvas */ }
+      const parsed = parseCanvas(scene, state.appVersion);
+      if (parsed.status === 'breaking' && parsed.writtenVersion) {
+        // Truly breaking (different Major): preserve the old canvas instance
+        // suffixed by its version, and open the pristine original instead.
+        await window.tinyshot.preserveIncompatible({ file, writtenVersion: parsed.writtenVersion });
+        if (isStale()) return;
+        notice.textContent = `Canvas written by TinyShot ${parsed.writtenVersion} is not compatible with ${state.appVersion}. The original screenshot was opened; the old canvas was preserved as *_canvas.${parsed.writtenVersion}.json / .png.`;
+        notice.hidden = false;
+        await loadBaseImage(await window.tinyshot.readOriginal(file), isStale, file);
+        return;
+      }
+      if (parsed.status === 'ok' && parsed.items.length) {
+        state.stateByFile.set(file, parsed.items);
+        await hooks.restore(parsed.items, isStale);
+        return;
+      }
+      // corrupt / empty: fall through to the flattened canvas
     }
     if (isStale()) return;
     // Edited canvas if one exists, else the pristine original (ref-able).
@@ -112,7 +123,7 @@ export function initPersistence(ctx: EditorContext): void {
   /** Stash the current canvas, drop the canvas file, and show the original. */
   async function revertToOriginal(file: string): Promise<void> {
     if (file !== state.currentFile) await openFile(file);
-    await window.tinyshot.stashCanvas({ file, json: JSON.stringify(hooks.serialize()) });
+    await window.tinyshot.stashCanvas({ file, json: encodeCanvas(hooks.serialize(), state.appVersion) });
     await window.tinyshot.deleteCanvas(file);
     state.stateByFile.delete(file);
     await loadBaseImage(await window.tinyshot.readOriginal(file), () => false, file);
@@ -126,7 +137,9 @@ export function initPersistence(ctx: EditorContext): void {
     const json = await window.tinyshot.readStash(file);
     if (!json) return;
     if (file !== state.currentFile) await openFile(file);
-    const items = JSON.parse(json) as Serialized[];
+    const parsed = parseCanvas(json, state.appVersion);
+    if (parsed.status !== 'ok') { await window.tinyshot.clearStash(file); return; }
+    const items = parsed.items;
     state.stateByFile.set(file, items);
     await hooks.restore(items);
     undoStack.clear();

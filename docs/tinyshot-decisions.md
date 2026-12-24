@@ -204,6 +204,17 @@ See `docs/npm-security.md` (checked 2026-12-23): exact pins + committed lockfile
 **Decision:** Commit locally as work lands, but push to `origin` only when the
 user explicitly asks. Never push as part of finishing a task.
 
+## Q24 — Canvas format versioning (semver)
+
+**Decision:** Every durable canvas (`<stem>_canvas.json`), stash, and clipboard
+payload carries `{format: 2, appVersion: "Major.Minor.Patch", savedAt, items}`.
+Compatibility is by **Major only**: Minor/Patch drift in either direction (and
+legacy unversioned `{v:1}` / bare-array files) loads as a best-effort
+approximation — unknown kinds/fields dropped, missing/invalid fields defaulted.
+A different Major is truly breaking: the scene JSON and flattened PNG are
+preserved as `<stem>_canvas.<writtenVersion>.json/.png`, a red banner names
+both versions, and the pristine original opens as a fresh canvas instance.
+
 ## Q23 — Work on feature branches; ask before merging
 
 **Decision:** All work lands on a feature branch (e.g. `feature/<name>`), never

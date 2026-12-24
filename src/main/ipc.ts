@@ -1,8 +1,9 @@
-import { ClipboardItem, clipboard, dialog, ipcMain } from 'electron';
+import { app, ClipboardItem, clipboard, dialog, ipcMain } from 'electron';
 import fs from 'node:fs';
 import path from 'node:path';
 import type { Rect } from '../shared/geometry';
-import { canvasPathFor, refCandidates, scenePathFor, scrapPathFor, tempPathFor } from '../shared/naming';
+import { parseSemVer } from '../shared/canvasFormat';
+import { canvasPathFor, preservedCanvasPathFor, preservedScenePathFor, refCandidates, scenePathFor, scrapPathFor, tempPathFor } from '../shared/naming';
 import type { Settings } from '../shared/settings';
 import { extractChunk, injectChunk } from './pngChunk';
 import { captureAndSave, clearSnapshots, listRecent } from './capture';
@@ -91,9 +92,30 @@ function registerEditorIpc(state: AppState): void {
     const base64 = args.dataUrl.replace(/^data:image\/png;base64,/, '');
     writeAtomic(canvasPathFor(args.file), Buffer.from(base64, 'base64'));
   });
+  ipcMain.handle('editor:appVersion', () => app.getVersion());
   ipcMain.handle('editor:readScene', (_e, file: string) => {
     const target = scenePathFor(file);
     return fs.existsSync(target) ? fs.readFileSync(target, 'utf8') : null;
+  });
+  // Breaking (Major-mismatched) canvas: move both the scene JSON and the
+  // flattened PNG aside, suffixed by the version that wrote them, so the
+  // next save starts a fresh canvas instance from the original screenshot.
+  ipcMain.handle('editor:preserveIncompatible', (_e, args: { file: string; writtenVersion: string }) => {
+    if (!parseSemVer(args.writtenVersion)) return;
+    const move = (src: string, dest: string): void => {
+      if (!fs.existsSync(src)) return;
+      let target = dest;
+      if (fs.existsSync(target)) {
+        const base = dest.replace(/\.(json|png)$/i, '');
+        const ext = dest.slice(base.length);
+        let n = 1;
+        while (fs.existsSync(`${base}-${n}${ext}`)) n++;
+        target = `${base}-${n}${ext}`;
+      }
+      fs.renameSync(src, target);
+    };
+    move(scenePathFor(args.file), preservedScenePathFor(args.file, args.writtenVersion));
+    move(canvasPathFor(args.file), preservedCanvasPathFor(args.file, args.writtenVersion));
   });
   ipcMain.handle('editor:saveAs', async (_e, args: { file: string; dataUrl: string }) => {
     const res = await dialog.showSaveDialog({

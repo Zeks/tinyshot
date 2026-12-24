@@ -1,27 +1,14 @@
 ﻿import type Konva from 'konva';
 import { KonvaGlobal, type EditorContext } from './context.js';
+import { encodeCanvas, parseCanvas } from './canvasFormat.js';
 import { loadImage, refOf, tag, type Serialized } from './types.js';
 
-const PAYLOAD_KINDS: ReadonlySet<string> = new Set(['base', 'paste', 'rect', 'ellipse', 'arrow', 'text', 'blur', 'erase']);
-
-/** Validate a clipboard chunk payload (untrusted: any app can paste a PNG). */
-export function parsePayload(json: string): Serialized[] | null {
-  try {
-    const parsed = JSON.parse(json) as { v?: number; items?: Serialized[] };
-    if (!parsed || parsed.v !== 1 || !Array.isArray(parsed.items) || parsed.items.length > 10000) return null;
-    for (const s of parsed.items) {
-      if (!s || !PAYLOAD_KINDS.has(s.kind)) return null;
-      for (const k of ['x', 'y', 'width', 'height', 'scaleX', 'scaleY'] as const) {
-        if (typeof s[k] !== 'number' || !Number.isFinite(s[k])) return null;
-      }
-      if (s.width < 1 || s.width > 100000 || s.height < 1 || s.height > 100000 || !s.scaleX || !s.scaleY) return null;
-      if (s.src !== undefined && !/^data:image\/png;base64,/.test(s.src)) return null;
-      if (s.ref !== undefined && (!/^[\w-]+$/.test(s.ref.stem ?? '') || !(s.ref.dateFolder === '' || /^\d{8}$/.test(s.ref.dateFolder ?? '')))) return null;
-    }
-    return parsed.items;
-  } catch {
-    return null;
-  }
+/** Validate a clipboard chunk payload (untrusted: any app can paste a PNG).
+ *  Breaking-Major payloads fall back to pixels (parsePayload -> null). */
+export function parsePayload(json: string, currentVersion: string): Serialized[] | null {
+  const parsed = parseCanvas(json, currentVersion);
+  if (parsed.status !== 'ok' || !parsed.items.length || parsed.items.length > 10000) return null;
+  return parsed.items;
 }
 
 export function initClipboard(ctx: EditorContext): void {
@@ -51,15 +38,10 @@ export function initClipboard(ctx: EditorContext): void {
     // selection copies just those nodes; otherwise the whole canvas.
     const selected = tr.nodes();
     const items = hooks.serializeNodes(selected.length ? selected : layer.children.filter((n) => n !== tr));
+    // The base becomes a reference to the pristine original, demoted to
+    // 'paste' so it never overwrites baseImage on the target canvas.
     const payload = state.currentFile
-      ? JSON.stringify({
-          v: 1,
-          uuid: crypto.randomUUID(),
-          savedAt: new Date().toISOString(),
-          // The base becomes a reference to the pristine original, demoted to
-          // 'paste' so it never overwrites baseImage on the target canvas.
-          items: items.map((s) => (s.kind === 'base' ? { ...s, kind: 'paste' as const, ref: refOf(state.currentFile), src: undefined } : s)),
-        })
+      ? encodeCanvas(items.map((s) => (s.kind === 'base' ? { ...s, kind: 'paste' as const, ref: refOf(state.currentFile), src: undefined } : s)), state.appVersion, { uuid: crypto.randomUUID() })
       : undefined;
     const dataUrl = hooks.exportDataUrl();
     state.clipboardMem = { dataUrl, payload };
@@ -73,7 +55,7 @@ export function initClipboard(ctx: EditorContext): void {
       const clip = system.dataUrl || system.payload ? system : state.clipboardMem;
       if (!clip) return;
       if (clip.payload && !forcePixels) {
-        const items = hooks.parsePayload(clip.payload);
+        const items = hooks.parsePayload(clip.payload, state.appVersion);
         if (items?.length) {
           hooks.pushUndo();
           void appendItems(items, p);
