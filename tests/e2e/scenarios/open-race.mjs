@@ -15,7 +15,7 @@ export default async function () {
   assert.notEqual(stemA, stemB, 'second capture must get a distinct filename');
   // Click A then B synchronously: the last click must win, not whichever
   // restore finishes last.
-  await ed2.evalJs(`(() => { const click = (s) => [...document.querySelectorAll('#flow img')].find((i) => i.title.endsWith(s)).click(); click('${stemA}'); click('${stemB}'); return 'clicked'; })()`);
+  await ed2.evalJs(`(() => { const open = (s) => [...document.querySelectorAll('#flow img')].find((i) => i.title.endsWith(s)).dispatchEvent(new MouseEvent('dblclick', { bubbles: true })); open('${stemA}'); open('${stemB}'); return 'opened'; })()`);
   await wait(1500);
   assert.equal(await ed2.evalJs("document.getElementById('fileName').textContent"), stemB, 'last flow click must win');
   assert.deepEqual(await kinds(ed2), ['base'], 'B must show, not the slower A restore');

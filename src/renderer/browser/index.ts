@@ -163,6 +163,11 @@ function appendBatch(): void {
     cell.append(img, name);
     cell.addEventListener('click', (e) => clickCell(file, e));
     cell.addEventListener('dblclick', () => void window.tinyshot.browserOpen(file));
+    cell.addEventListener('contextmenu', (e) => {
+      e.preventDefault();
+      if (!selected.has(file)) { selected = new Set([file]); anchorFile = file; paintSelection(); }
+      showContextMenu(file, e.clientX, e.clientY);
+    });
     gridEl.appendChild(cell);
     thumbQueue.push(img);
   }
@@ -192,6 +197,10 @@ function renderGrid(): void {
   fillViewport();
 }
 
+function paintSelection(): void {
+  gridEl.querySelectorAll('.cell').forEach((c) => c.classList.toggle('selected', selected.has((c as HTMLElement).dataset.file!)));
+}
+
 function clickCell(file: string, e: MouseEvent): void {
   if (e.shiftKey && anchorFile && files.includes(anchorFile)) {
     const a = files.indexOf(anchorFile);
@@ -204,7 +213,53 @@ function clickCell(file: string, e: MouseEvent): void {
     selected = new Set([file]);
     anchorFile = file;
   }
-  gridEl.querySelectorAll('.cell').forEach((c) => c.classList.toggle('selected', selected.has((c as HTMLElement).dataset.file!)));
+  paintSelection();
+}
+
+function selectedFiles(): string[] {
+  return files.filter((f) => selected.has(f));
+}
+
+let ctxMenu: HTMLDivElement | null = null;
+function closeCtxMenu(): void { ctxMenu?.remove(); ctxMenu = null; }
+function showContextMenu(file: string, x: number, y: number): void {
+  closeCtxMenu();
+  const targets = selectedFiles();
+  const menu = document.createElement('div');
+  menu.className = 'ctxMenu';
+  menu.style.left = `${x}px`;
+  menu.style.top = `${y}px`;
+  const add = (label: string, fn: () => Promise<void>, danger = false): void => {
+    const b = document.createElement('button');
+    b.textContent = label;
+    if (danger) b.className = 'danger';
+    b.addEventListener('click', () => { closeCtxMenu(); void fn(); });
+    menu.appendChild(b);
+  };
+  add('Open', () => window.tinyshot.browserOpen(targets[0] ?? file));
+  add(`Copy${targets.length > 1 ? ` (${targets.length})` : ''}  (Ctrl+C)`, () => window.tinyshot.browserCopy(targets));
+  add('Reveal in Explorer', () => window.tinyshot.browserReveal(file));
+  add('Copy path', () => window.tinyshot.browserCopyPath(file));
+  add(targets.length > 1 ? `Scrap ${targets.length}…` : 'Scrap…', async () => {
+    for (const f of targets) await window.tinyshot.scrap(f);
+    selected.clear();
+    anchorFile = null;
+    await loadTree(new Set());
+    await loadGrid();
+  }, true);
+  document.body.appendChild(menu);
+  ctxMenu = menu;
+}
+document.addEventListener('click', closeCtxMenu);
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeCtxMenu(); });
+
+async function scrapSelected(): Promise<void> {
+  const targets = selectedFiles();
+  for (const f of targets) await window.tinyshot.scrap(f);
+  selected.clear();
+  anchorFile = null;
+  await loadTree(new Set());
+  await loadGrid();
 }
 
 let thumbRenderTimer = 0;
@@ -233,6 +288,12 @@ window.addEventListener('keydown', (e) => {
     e.preventDefault();
     const targets = selected.size ? [...selected] : anchorFile ? [anchorFile] : [];
     if (targets.length) void window.tinyshot.browserCopy(targets);
+  } else if (e.key === 'Enter' && selected.size) {
+    e.preventDefault();
+    void window.tinyshot.browserOpen(selectedFiles()[0]);
+  } else if ((e.key === 'Delete' || e.key === 'Backspace') && selected.size) {
+    e.preventDefault();
+    void scrapSelected();
   }
 });
 

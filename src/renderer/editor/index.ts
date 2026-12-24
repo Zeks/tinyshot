@@ -42,8 +42,15 @@ flowSize.addEventListener('input', () => {
 });
 
 // Global editor keys: Delete, zoom, undo/redo, Ctrl+C/V/S.
+// A flow selection takes precedence: Enter opens, Ctrl+C copies the
+// thumbnails, Delete scraps them — the usual hotkeys, naturally.
 window.addEventListener('keydown', (e) => {
   if ((e.target as HTMLElement).tagName === 'INPUT' || (e.target as HTMLElement).tagName === 'TEXTAREA') return;
+  if (hooks.flowSelectedFiles().length) {
+    if (e.key === 'Enter') { e.preventDefault(); void hooks.openFlowSelected(); return; }
+    if ((e.ctrlKey || e.metaKey) && e.code === 'KeyC') { e.preventDefault(); hooks.copyFlowSelection(); return; }
+    if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); void hooks.deleteFlowSelected(); return; }
+  }
   if (e.key === 'Delete' || e.key === 'Backspace') {
     if (tr.nodes().length) hooks.pushUndo();
     const sel = tr.nodes();

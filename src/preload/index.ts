@@ -37,6 +37,9 @@ export interface TinyshotApi {
   browserThumb(args: { file: string; width: number }): Promise<string | null>;
   browserOpen(file: string): Promise<void>;
   browserCopy(files: string[]): Promise<void>;
+  browserReveal(file: string): Promise<void>;
+  browserCopyPath(file: string): Promise<void>;
+  copyFiles(files: string[]): Promise<void>;
   onOverlayInit(cb: (args: { origin: { x: number; y: number }; dataUrl: string | null; cursor: { x: number; y: number } | null; cursorPng: string | null; cursorHotspot: { x: number; y: number }; cursorSize: { width: number; height: number }; cursorScaleFactor: number; cursorType: string; cursorMono: boolean; scaleFactor: number; withCursor: boolean }) => void): void;
   overlayMouse(type: string, x: number, y: number): void;
   onOverlayMouse(cb: (msg: { type: string; x: number; y: number }) => void): void;
@@ -81,6 +84,9 @@ const api: TinyshotApi = {
   browserThumb: (args) => ipcRenderer.invoke('browser:thumb', args),
   browserOpen: (file) => ipcRenderer.invoke('browser:open', file),
   browserCopy: (files) => ipcRenderer.invoke('browser:copy', files),
+  browserReveal: (file) => ipcRenderer.invoke('browser:reveal', file),
+  browserCopyPath: (file) => ipcRenderer.invoke('browser:copyPath', file),
+  copyFiles: (files) => ipcRenderer.invoke('editor:copyFiles', files),
   onOverlayInit: (cb) => ipcRenderer.on('overlay:init', (_e, args) => cb(args)),
   overlayMouse: (type, x, y) => ipcRenderer.send('overlay:mouse', { type, x, y }),
   onOverlayMouse: (cb) => ipcRenderer.on('overlay:mouse', (_e, msg) => cb(msg)),

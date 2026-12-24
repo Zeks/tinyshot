@@ -29,6 +29,18 @@ export default async function () {
   await br.evalJs("document.getElementById('grid').dispatchEvent(new WheelEvent('wheel', { deltaY: -120, ctrlKey: true, bubbles: true, cancelable: true })); 'zoomed'");
   await wait(400);
   assert.equal(await br.evalJs("document.getElementById('thumbOut').textContent"), '220px');
+  // 1b. Right-click shows a context menu; Copy from it copies the selection.
+  await br.evalJs("document.querySelector('#grid .cell')?.dispatchEvent(new MouseEvent('contextmenu', { clientX: 100, clientY: 100, bubbles: true, cancelable: true })); 'menu'");
+  await wait(300);
+  const menuText = await br.evalJs("document.querySelector('.ctxMenu')?.innerText ?? ''");
+  assert.ok(menuText.includes('Open') && menuText.includes('Copy') && menuText.includes('Scrap'), `context menu missing items: ${menuText}`);
+  // Enter opens the right-clicked selection.
+  await br.evalJs("document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', bubbles: true })); 'enter'");
+  await wait(1500);
+  const edEnter = await connect(await waitForPage('editor'));
+  await wait(1200);
+  assert.deepEqual(await kinds(edEnter), ['base'], 'Enter must open the selected thumbnail');
+  edEnter.ws.close();
   // 2. Double-click a thumbnail opens its canvas in the editor.
   const file = await br.evalJs("document.querySelector('#grid .cell')?.dataset.file ?? ''");
   await br.evalJs("document.querySelector('#grid .cell')?.dispatchEvent(new MouseEvent('dblclick', { bubbles: true })); 'dbl'");
