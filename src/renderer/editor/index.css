@@ -62,6 +62,8 @@ body { display: flex; flex-direction: column; overflow: hidden; }
 #flow img:hover { transform: translateY(-2px) scale(1.03); box-shadow: 0 4px 10px rgba(0, 0, 0, 0.25); }
 #flow img:active { transform: scale(0.97); }
 #flow img.active { border-color: #1a7f37; }
+#flow img.selected { border-color: #2f7de1; box-shadow: 0 0 0 2px #cfe3ff; }
+#flow img.active.selected { border-color: #2f7de1; }
 .flowMenu { position: fixed; z-index: 50; background: #fff; border: 1px solid #ccc; box-shadow: 0 4px 16px rgba(0,0,0,.2); padding: 4px; display: flex; flex-direction: column; min-width: 180px; }
 .flowMenu button { text-align: left; background: none; border: none; padding: 6px 10px; cursor: pointer; font-size: 13px; transition: background 0.12s ease, color 0.12s ease, transform 0.12s ease; }
 .flowMenu button:hover { background: #1a7f37; color: #fff; }

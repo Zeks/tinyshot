@@ -1,11 +1,11 @@
-import { app, ClipboardItem, clipboard, dialog, ipcMain, nativeImage } from 'electron';
+import { app, ClipboardItem, clipboard, dialog, ipcMain, nativeImage, shell } from 'electron';
 import fs from 'node:fs';
 import { randomBytes } from 'node:crypto';
 import path from 'node:path';
 import { buildTree, listPngs, type BrowserTreeNode } from './browser';
 import type { Rect } from '../shared/geometry';
 import { CANVAS_FORMAT, parseSemVer } from '../shared/canvasFormat';
-import { buildUploadPath, canvasPathFor, preservedCanvasPathFor, preservedScenePathFor, refCandidates, scenePathFor, scrapPathFor, tempPathFor } from '../shared/naming';
+import { buildUploadPath, canvasPathFor, isScrapPath, preservedCanvasPathFor, preservedScenePathFor, refCandidates, scenePathFor, scrapPathFor, tempPathFor, unscrapPath } from '../shared/naming';
 import type { Settings } from '../shared/settings';
 import { extractChunk, injectChunk, pngDimensions } from './pngChunk';
 import { captureAndSave, clearSnapshots, listRecent } from './capture';
@@ -160,6 +160,7 @@ function registerEditorIpc(state: AppState): void {
     fs.rmSync(canvasPathFor(file), { force: true });
     fs.rmSync(scenePathFor(file), { force: true });
   });
+  ipcMain.handle('editor:copyFiles', (_e, files: string[]) => copyFilesToClipboard(files));
   ipcMain.handle('editor:scrap', (_e, file: string) => {
     const move = (src: string, kind: 'screenshot' | 'canvas' | 'scene'): void => {
       if (!fs.existsSync(src)) return;
@@ -256,25 +257,55 @@ function registerBrowserIpc(state: AppState, deps: IpcDeps): void {
   // Ctrl+C in the browser: flattened pixels of the first selection (for
   // external apps) plus a draw-instruction payload of every selection as
   // 'paste' refs, so Ctrl+V in any canvas rebuilds them by reference.
-  ipcMain.handle('browser:copy', async (_e, files: string[]) => {
-    const valid = (Array.isArray(files) ? files : []).filter((f) => typeof f === 'string' && fs.existsSync(f));
-    if (!valid.length) return;
-    const items = valid.map((file) => {
-      const png = fs.readFileSync(file);
-      const dims = pngDimensions(png);
-      const parts = file.split(/[\\/]+/);
-      const idx = Math.max(parts.lastIndexOf('screenshots'), parts.lastIndexOf('uploads'));
-      return {
-        kind: 'paste', x: 0, y: 0, width: dims?.width ?? 1, height: dims?.height ?? 1, scaleX: 1, scaleY: 1,
-        ref: { stem: parts[parts.length - 1].replace(/\.png$/i, ''), dateFolder: idx >= 0 && /^\d{8}$/.test(parts[idx + 1] ?? '') ? parts[idx + 1] : '' },
-      };
-    });
-    const payload = JSON.stringify({ format: CANVAS_FORMAT, appVersion: app.getVersion(), savedAt: new Date().toISOString(), uuid: randomBytes(16).toString('hex'), items });
-    await clipboard.write([new ClipboardItem({
-      'image/png': new Blob([fs.readFileSync(valid[0])], { type: 'image/png' }),
-      'application/x-tinyshot-scene': payload,
-    })]);
+  ipcMain.handle('browser:copy', (_e, files: string[]) => copyFilesToClipboard(files));
+  ipcMain.handle('browser:reveal', (_e, file: string) => {
+    if (typeof file === 'string' && fs.existsSync(file)) shell.showItemInFolder(file);
   });
+  ipcMain.handle('browser:copyPath', (_e, file: string) => {
+    if (typeof file === 'string' && fs.existsSync(file)) clipboard.writeText(file);
+  });
+  // Permanent delete of an already-scrapped file + its scrapped canvas/scene
+  // (including dedup `-N` variants). Refuses live files and paths outside root.
+  ipcMain.handle('browser:deletePermanently', (_e, file: string) => {
+    if (typeof file !== 'string' || !isScrapPath(file) || !fs.existsSync(file)) return;
+    const root = path.resolve(state.settings.targetFolder);
+    const target = path.resolve(file);
+    if (target !== root && !target.startsWith(root + path.sep)) return;
+    const rmVariants = (dest: string): void => {
+      fs.rmSync(dest, { force: true });
+      const m = dest.match(/^(.*)\.(png|json)$/i);
+      if (!m) return;
+      for (let n = 1; fs.existsSync(`${m[1]}-${n}.${m[2]}`); n++) fs.rmSync(`${m[1]}-${n}.${m[2]}`, { force: true });
+    };
+    // Dedup renames `<stem>-N.png` share the original stem's canvas/scene.
+    const liveBase = unscrapPath(file).replace(/(-\d+)(\.png)$/i, '$2');
+    fs.rmSync(file, { force: true });
+    rmVariants(scrapPathFor(liveBase, 'canvas'));
+    rmVariants(scrapPathFor(liveBase, 'scene'));
+    fs.rmSync(tempPathFor(liveBase), { force: true });
+  });
+}
+
+/** Pixels of the first file + draw-instruction payload of all files as
+ *  'paste' refs, so Ctrl+V in any canvas rebuilds them by reference. */
+export async function copyFilesToClipboard(files: string[]): Promise<void> {
+  const valid = (Array.isArray(files) ? files : []).filter((f) => typeof f === 'string' && fs.existsSync(f));
+  if (!valid.length) return;
+  const items = valid.map((file) => {
+    const png = fs.readFileSync(file);
+    const dims = pngDimensions(png);
+    const parts = file.split(/[\\/]+/);
+    const idx = Math.max(parts.lastIndexOf('screenshots'), parts.lastIndexOf('uploads'));
+    return {
+      kind: 'paste', x: 0, y: 0, width: dims?.width ?? 1, height: dims?.height ?? 1, scaleX: 1, scaleY: 1,
+      ref: { stem: parts[parts.length - 1].replace(/\.png$/i, ''), dateFolder: idx >= 0 && /^\d{8}$/.test(parts[idx + 1] ?? '') ? parts[idx + 1] : '' },
+    };
+  });
+  const payload = JSON.stringify({ format: CANVAS_FORMAT, appVersion: app.getVersion(), savedAt: new Date().toISOString(), uuid: randomBytes(16).toString('hex'), items });
+  await clipboard.write([new ClipboardItem({
+    'image/png': new Blob([fs.readFileSync(valid[0])], { type: 'image/png' }),
+    'application/x-tinyshot-scene': payload,
+  })]);
 }
 
 export function registerIpc(state: AppState, deps: IpcDeps): void {

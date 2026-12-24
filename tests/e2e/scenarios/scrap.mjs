@@ -16,7 +16,7 @@ export default async function () {
   const date = path.basename(path.dirname(target));
   // Open the target and draw on it so its _canvas.png exists (order-independent:
   // the previous scenario's capture may never have been edited).
-  await ed.evalJs(`[...document.querySelectorAll('#flow img')].find(i => i.title === ${JSON.stringify(target)}).click(); 'opened'`);
+  await ed.evalJs(`[...document.querySelectorAll('#flow img')].find(i => i.title === ${JSON.stringify(target)}).dispatchEvent(new MouseEvent('dblclick', { bubbles: true })); 'opened'`);
   await wait(1500);
   await stageDrag(ed)('KeyR', 50, 50, 150, 110);
   await wait(900);

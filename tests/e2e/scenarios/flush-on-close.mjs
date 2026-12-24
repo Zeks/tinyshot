@@ -17,7 +17,7 @@ export default async function () {
   hotkey();
   await wait(3000);
   const ed2 = await captureAndOpen(300, 300, 700, 500);
-  await ed2.evalJs(`[...document.querySelectorAll('#flow img')].find((i) => i.title.endsWith('${stem}')).click(); 'opened'`);
+  await ed2.evalJs(`[...document.querySelectorAll('#flow img')].find((i) => i.title.endsWith('${stem}')).dispatchEvent(new MouseEvent('dblclick', { bubbles: true })); 'opened'`);
   await wait(1500);
   assert.deepEqual(await kinds(ed2), ['base', 'rect'], 'closing the editor must flush the pending save');
   ed2.ws.close();

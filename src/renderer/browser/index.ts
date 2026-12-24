@@ -26,7 +26,10 @@ let selected = new Set<string>();
 let anchorFile: string | null = null;
 let listGen = 0;
 
-function renderTree(nodes: TreeNode[], parent: HTMLElement, depth: number, expanded: Set<string>): void {
+// Preserved across reloads (e.g. after Scrap), so deleting never collapses.
+let expanded = new Set<string>();
+
+function renderTree(nodes: TreeNode[], parent: HTMLElement, depth: number): void {
   for (const node of nodes) {
     const row = document.createElement('div');
     row.className = 'treeRow';
@@ -44,7 +47,7 @@ function renderTree(nodes: TreeNode[], parent: HTMLElement, depth: number, expan
     row.addEventListener('click', (e) => {
       if (node.children.length && (e.target as HTMLElement) === twisty) {
         if (expanded.has(node.path)) expanded.delete(node.path); else expanded.add(node.path);
-        void loadTree(expanded);
+        void loadTree();
         return;
       }
       selectDir(node);
@@ -53,22 +56,22 @@ function renderTree(nodes: TreeNode[], parent: HTMLElement, depth: number, expan
     if (node.children.length && expanded.has(node.path)) {
       const kids = document.createElement('div');
       parent.appendChild(kids);
-      renderTree(node.children, kids, depth + 1, expanded);
+      renderTree(node.children, kids, depth + 1);
     }
   }
 }
 
-async function loadTree(expanded: Set<string>): Promise<void> {
+async function loadTree(): Promise<void> {
   const nodes = (await window.tinyshot.browserTree()) as unknown as TreeNode[];
   treeEl.replaceChildren();
   // Root row: every screenshot under the target folder.
   const root = document.createElement('div');
   root.className = 'treeRow';
   root.dataset.path = '';
-  root.innerHTML = '<span class="twisty">▾</span><span>All screenshots</span>';
+  root.innerHTML = '<span class="twisty">▾</span><span>Everything (incl. scrap)</span>';
   root.addEventListener('click', () => selectDir(null));
   treeEl.appendChild(root);
-  renderTree(nodes, treeEl, 0, expanded);
+  renderTree(nodes, treeEl, 0);
   if (selectedDir) {
     treeEl.querySelector(`.treeRow[data-path="${CSS.escape(selectedDir)}"]`)?.classList.add('selected');
   } else {
@@ -78,7 +81,7 @@ async function loadTree(expanded: Set<string>): Promise<void> {
 
 function selectDir(node: TreeNode | null): void {
   selectedDir = node?.path ?? null;
-  gridTitle.textContent = node ? node.name : 'All screenshots';
+  gridTitle.textContent = node ? node.name : 'Everything (incl. scrap)';
   treeEl.querySelectorAll('.treeRow').forEach((r) => r.classList.remove('selected'));
   const row = node ? treeEl.querySelector(`.treeRow[data-path="${CSS.escape(node.path)}"]`) : treeEl.firstElementChild;
   row?.classList.add('selected');
@@ -154,6 +157,14 @@ function appendBatch(): void {
     const cell = document.createElement('div');
     cell.className = 'cell';
     cell.dataset.file = file;
+    if (isScrapPath(file)) {
+      cell.classList.add('scrapped');
+      const badge = document.createElement('span');
+      badge.className = 'scrapBadge';
+      badge.textContent = '🗑️';
+      badge.title = 'Already in scrapheap — deleting is permanent (Shift+Del)';
+      cell.appendChild(badge);
+    }
     const img = document.createElement('img');
     img.dataset.file = file;
     img.alt = file.split(/[\\/]/).pop() ?? '';
@@ -163,6 +174,11 @@ function appendBatch(): void {
     cell.append(img, name);
     cell.addEventListener('click', (e) => clickCell(file, e));
     cell.addEventListener('dblclick', () => void window.tinyshot.browserOpen(file));
+    cell.addEventListener('contextmenu', (e) => {
+      e.preventDefault();
+      if (!selected.has(file)) { selected = new Set([file]); anchorFile = file; paintSelection(); }
+      showContextMenu(file, e.clientX, e.clientY);
+    });
     gridEl.appendChild(cell);
     thumbQueue.push(img);
   }
@@ -192,6 +208,10 @@ function renderGrid(): void {
   fillViewport();
 }
 
+function paintSelection(): void {
+  gridEl.querySelectorAll('.cell').forEach((c) => c.classList.toggle('selected', selected.has((c as HTMLElement).dataset.file!)));
+}
+
 function clickCell(file: string, e: MouseEvent): void {
   if (e.shiftKey && anchorFile && files.includes(anchorFile)) {
     const a = files.indexOf(anchorFile);
@@ -204,7 +224,64 @@ function clickCell(file: string, e: MouseEvent): void {
     selected = new Set([file]);
     anchorFile = file;
   }
-  gridEl.querySelectorAll('.cell').forEach((c) => c.classList.toggle('selected', selected.has((c as HTMLElement).dataset.file!)));
+  paintSelection();
+}
+
+function isScrapPath(file: string): boolean {
+  return file.split(/[\\/]+/).includes('scrap');
+}
+
+function selectedFiles(): string[] {
+  return files.filter((f) => selected.has(f));
+}
+
+let ctxMenu: HTMLDivElement | null = null;
+function closeCtxMenu(): void { ctxMenu?.remove(); ctxMenu = null; }
+function showContextMenu(file: string, x: number, y: number): void {
+  closeCtxMenu();
+  const targets = selectedFiles();
+  const menu = document.createElement('div');
+  menu.className = 'ctxMenu';
+  menu.style.left = `${x}px`;
+  menu.style.top = `${y}px`;
+  const add = (label: string, fn: () => Promise<void>, danger = false): void => {
+    const b = document.createElement('button');
+    b.textContent = label;
+    if (danger) b.className = 'danger';
+    b.addEventListener('click', () => { closeCtxMenu(); void fn(); });
+    menu.appendChild(b);
+  };
+  add('Open', () => window.tinyshot.browserOpen(targets[0] ?? file));
+  add(`Copy${targets.length > 1 ? ` (${targets.length})` : ''}  (Ctrl+C)`, () => window.tinyshot.browserCopy(targets));
+  add('Reveal in Explorer', () => window.tinyshot.browserReveal(file));
+  add('Copy path', () => window.tinyshot.browserCopyPath(file));
+  const scrapped = targets.filter(isScrapPath);
+  add(scrapped.length ? (targets.length > 1 ? `Delete permanently ${targets.length}…` : 'Delete permanently…')
+    : (targets.length > 1 ? `Scrap ${targets.length}…` : 'Scrap…'),
+    () => deleteSelected(false), true);
+  document.body.appendChild(menu);
+  ctxMenu = menu;
+}
+document.addEventListener('click', closeCtxMenu);
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeCtxMenu(); });
+
+/** Live files go to the scrapheap; already-scrapped ones are deleted
+ *  permanently — Shift+Del skips the confirmation, anything else asks. */
+async function deleteSelected(shift: boolean): Promise<void> {
+  const targets = selectedFiles();
+  if (!targets.length) return;
+  const scrapped = targets.filter(isScrapPath);
+  const live = targets.filter((f) => !isScrapPath(f));
+  if (scrapped.length && !shift) {
+    const msg = `${scrapped.length} selected screenshot${scrapped.length > 1 ? 's are' : ' is'} already in the scrapheap.\nDelete ${scrapped.length > 1 ? 'them' : 'it'} permanently?${live.length ? `\n\n${live.length} other selected screenshot${live.length > 1 ? 's will' : ' will'} be moved to the scrapheap.` : ''}`;
+    if (!window.confirm(msg)) return;
+  }
+  for (const f of live) await window.tinyshot.scrap(f);
+  for (const f of scrapped) await window.tinyshot.browserDeletePermanently(f);
+  selected.clear();
+  anchorFile = null;
+  await loadTree();
+  await loadGrid();
 }
 
 let thumbRenderTimer = 0;
@@ -233,12 +310,19 @@ window.addEventListener('keydown', (e) => {
     e.preventDefault();
     const targets = selected.size ? [...selected] : anchorFile ? [anchorFile] : [];
     if (targets.length) void window.tinyshot.browserCopy(targets);
+  } else if (e.key === 'Enter' && selected.size) {
+    e.preventDefault();
+    void window.tinyshot.browserOpen(selectedFiles()[0]);
+  } else if ((e.key === 'Delete' || e.key === 'Backspace') && selected.size) {
+    e.preventDefault();
+    void deleteSelected(e.shiftKey);
   }
 });
 
 void (async () => {
   rootPath = await window.tinyshot.browserRoot();
   const nodes = (await window.tinyshot.browserTree()) as unknown as TreeNode[];
-  await loadTree(new Set(nodes.map((n) => n.path))); // top-level folders expanded
+  expanded = new Set(nodes.map((n) => n.path)); // top-level folders expanded
+  await loadTree();
   void loadGrid();
 })();

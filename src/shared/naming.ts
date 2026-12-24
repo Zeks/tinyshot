@@ -101,6 +101,20 @@ export function tempPathFor(file: string): string {
   return path.join(targetFolder, 'temp', `${stem}_canvas.json`);
 }
 
+/** True when the path lives under a `scrap/` segment (already in the scrapheap). */
+export function isScrapPath(file: string): boolean {
+  return file.split(/[\\/]+/).includes('scrap');
+}
+
+/** The live (pre-scrap) equivalent of a scrapheap path: drop the `scrap` segment. */
+export function unscrapPath(file: string): string {
+  const parts = file.split(/[\\/]+/);
+  const idx = parts.indexOf('scrap');
+  if (idx < 0) return file;
+  parts.splice(idx, 1);
+  return parts.join(path.sep);
+}
+
 export function tempRoot(targetFolder: string): string {
   return path.join(targetFolder, 'temp');
 }

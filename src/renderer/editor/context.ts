@@ -65,6 +65,10 @@ export interface Hooks {
   markActive(file: string): void;
   refreshFlow(): Promise<void>;
   showFlowMenu(file: string, x: number, y: number): Promise<void>;
+  flowSelectedFiles(): string[];
+  copyFlowSelection(): void;
+  openFlowSelected(): Promise<void>;
+  deleteFlowSelected(): Promise<void>;
   parsePayload(json: string, currentVersion: string): Serialized[] | null;
   appendItems(items: Serialized[], anchor: { x: number; y: number }): Promise<void>;
   copySelection(): void;
