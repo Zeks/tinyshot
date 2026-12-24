@@ -81,14 +81,17 @@ export function initTools(ctx: EditorContext): void {
       const value = ta.value;
       ta.remove();
       caretBar.remove();
-      if (!commit || !value) { hooks.setTool('select'); return; }
+      // Cancel (Esc / empty) drops back to select; a commit keeps the
+      // text tool ticked so the next drag starts another text box.
+      if (!commit) { hooks.setTool('select'); return; }
+      if (!value) return;
       const node = new KonvaGlobal.Text({ x: r.x, y: r.y, width: r.width, align: 'right', text: value, fontSize, fill: color(), draggable: true });
       tag(node, 'text');
       wire(node);
       layer.add(node as Konva.Shape);
       tr.moveToTop();
       tr.nodes([node]);
-      hooks.setTool('select');
+      hooks.setTool(state.tool);
       hooks.fitCanvas();
       hooks.scheduleAutoSave();
     };
@@ -148,7 +151,9 @@ export function initTools(ctx: EditorContext): void {
     tr.nodes([node]); // every created element is immediately selected, framed with handles
     tr.keepRatio(kind === 'blur');
     state.suppressClick = true; // the click following this mouseup must not re-select the item underneath
-    hooks.setTool('select');
+    // Keep the tool ticked (re-applying draggable(false) to the new node)
+    // so the next drag draws another one without reclicking the button.
+    hooks.setTool(state.tool);
     hooks.fitCanvas();
     hooks.scheduleAutoSave();
   }
@@ -257,6 +262,21 @@ export function initTools(ctx: EditorContext): void {
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     const t = toolKeys[e.code];
     if (t) setTool(t);
+  });
+  // Esc resets the current instrument back to selection (a mid-draw Esc
+  // just cancels the preview, keeping the tool). The text textarea has
+  // its own Esc, handled in startTextEdit.
+  window.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape' || e.ctrlKey || e.metaKey || e.altKey) return;
+    const tag = (e.target as HTMLElement).tagName;
+    if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+    if (state.dragStart && state.preview) {
+      state.preview.destroy();
+      state.preview = null;
+      state.dragStart = null;
+      return;
+    }
+    setTool('select');
   });
 }
 
