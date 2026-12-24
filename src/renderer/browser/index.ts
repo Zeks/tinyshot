@@ -9,6 +9,7 @@ const $ = <T extends HTMLElement>(id: string): T => document.getElementById(id) 
 const treeEl = $('tree');
 const gridEl = $('grid');
 const gridTitle = $('gridTitle');
+const appBarCount = $('appBarCount');
 const emptyEl = $('empty');
 const thumbSize = $<HTMLInputElement>('thumbSize');
 const thumbOut = $<HTMLOutputElement>('thumbOut');
@@ -94,6 +95,7 @@ async function loadGrid(): Promise<void> {
   if (!target) { files = []; renderGrid(); return; }
   files = await window.tinyshot.browserList(target);
   if (gen !== listGen) return; // a newer selection superseded this load
+  appBarCount.textContent = `${files.length} screenshot${files.length === 1 ? '' : 's'}`;
   renderGrid();
 }
 
