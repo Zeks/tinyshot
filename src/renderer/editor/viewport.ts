@@ -1,5 +1,5 @@
 ﻿import type Konva from 'konva';
-import { unionBounds, unzoomPoint, zoomPoint, type Rect } from '../shared/geometry.js';
+import { stageSizeFor, unionBounds, unzoomPoint, zoomPoint, type Rect } from '../shared/geometry.js';
 import { $, KonvaGlobal, type EditorContext } from './context.js';
 import { kindOf } from './types.js';
 
@@ -44,9 +44,34 @@ export function initViewport(ctx: EditorContext): void {
       for (const n of nodes) n.position({ x: n.x() + dx, y: n.y() + dy });
       layer.batchDraw();
     }
-    stage.width(Math.max(200, union.width + PAD * 2));
-    stage.height(Math.max(200, union.height + PAD * 2));
+    const size = stageSizeFor(union, PAD);
+    stage.width(size.width);
+    stage.height(size.height);
     layer.batchDraw();
+  }
+
+  /** Grow the stage (right/bottom only) so `node` is fully inside it. Live, during a drag. */
+  function growToNode(node: Konva.Node): void {
+    const r = node.getClientRect({ relativeTo: stage });
+    ensureStageContains({ x: r.x + r.width, y: r.y + r.height }, false);
+  }
+
+  /** dragBoundFunc: keep the dragged node's client rect at >= PAD by shifting
+   *  every other node (and returning the shifted position for this node), so
+   *  dragging left/up expands the canvas instead of clipping. Konva recomputes
+   *  the node's position from the pointer each move, so only the shift of the
+   *  others persists — exactly the incremental amount needed next move. */
+  function boundDrag(node: Konva.Node, pos: { x: number; y: number }): { x: number; y: number } {
+    const PAD = 20;
+    const r = node.getClientRect({ relativeTo: stage });
+    const px = r.x + (pos.x - node.x());
+    const py = r.y + (pos.y - node.y());
+    const dx = px < PAD ? PAD - px : 0;
+    const dy = py < PAD ? PAD - py : 0;
+    if (!dx && !dy) return pos;
+    for (const n of layer.children) if (n !== tr) n.position({ x: n.x() + dx, y: n.y() + dy });
+    layer.batchDraw();
+    return { x: pos.x + dx, y: pos.y + dy };
   }
 
   /** Grow the canvas so p is inside it. Shifting (when p is left/above) happens once per drag. */
@@ -116,6 +141,8 @@ export function initViewport(ctx: EditorContext): void {
   hooks.containerCoords = containerCoords;
   hooks.stageCoords = stageCoords;
   hooks.fitCanvas = fitCanvas;
+  hooks.growToNode = growToNode;
+  hooks.boundDrag = boundDrag;
   hooks.ensureStageContains = ensureStageContains;
   hooks.applyZoom = applyZoom;
   hooks.fitZoom = fitZoom;

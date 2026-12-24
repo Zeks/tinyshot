@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { normalizeRect, textFontSize, unionBounds, unzoomPoint, zoomPoint } from '../src/shared/geometry';
+import { normalizeRect, stageSizeFor, textFontSize, unionBounds, unzoomPoint, zoomPoint } from '../src/shared/geometry';
 
 describe('normalizeRect', () => {
   it('normalizes a down-right drag', () => {
@@ -35,6 +35,18 @@ describe('unzoomPoint / zoomPoint', () => {
   });
   it('handles zooming out below 100%', () => {
     expect(unzoomPoint({ x: 60, y: 40 }, { x: 10, y: 10 }, 0.5)).toEqual({ x: 100, y: 60 });
+  });
+});
+
+describe('stageSizeFor', () => {
+  it('includes the union offset, not just its size (dragged right/down)', () => {
+    expect(stageSizeFor({ x: 320, y: 220, width: 400, height: 200 })).toEqual({ width: 740, height: 440 });
+  });
+  it('pads a union at the origin', () => {
+    expect(stageSizeFor({ x: 20, y: 20, width: 400, height: 200 })).toEqual({ width: 440, height: 240 });
+  });
+  it('treats a negative origin as padded after the shift', () => {
+    expect(stageSizeFor({ x: -50, y: -10, width: 100, height: 100 })).toEqual({ width: 200, height: 200 });
   });
 });
 

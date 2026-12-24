@@ -20,6 +20,9 @@ export function initTools(ctx: EditorContext): void {
       }
       layer.batchDraw();
     });
+    node.dragBoundFunc((pos) => hooks.boundDrag(node, pos));
+    // Canvas must expand live as the item is moved/resized, not only on release.
+    node.on('dragmove transformmove', () => hooks.growToNode(node));
     node.on('dragstart transformstart', hooks.pushUndo);
     node.on('dragend transformend', () => {
       if (kindOf(node) === 'blur' && node instanceof KonvaGlobal.Image) {
