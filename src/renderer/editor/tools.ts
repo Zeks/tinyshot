@@ -52,8 +52,9 @@ export function initTools(ctx: EditorContext): void {
   }
 
   /** After a text drag: show a blinking-caret textarea over the dragged area; Enter/blur commits it.
-   *  The box keeps the dragged width (text wraps there) but grows vertically
-   *  as lines wrap or Shift+Enter adds lines — never shrinking below the drag. */
+   *  The box grows horizontally as the user types (width follows the longest
+   *  line, so text never wraps) and only grows vertically when Shift+Enter
+   *  adds lines — never shrinking below the drag. */
   function startTextEdit(r: Rect): void {
     const fontSize = textFontSize(r.height);
     // The textarea is a DOM overlay in container px, so zoom the stage rect back out.
@@ -62,6 +63,16 @@ export function initTools(ctx: EditorContext): void {
     const ta = document.createElement('textarea');
     ta.className = 'textEdit';
     ta.rows = 1; // height is content-driven (see grow below); the default 2 rows would mask one-line growth
+    // The right edge is the anchor (right-aligned text, caret pinned there):
+    // growth extends leftwards from it, never past the dragged minimums.
+    const right = d.x + r.width * scale;
+    const minWidth = r.width * scale;
+    const minHeight = r.height * scale;
+    let curWidth = minWidth;
+    const measurer = document.createElement('canvas').getContext('2d')!;
+    measurer.font = `${fontSize * scale}px Arial, sans-serif`;
+    const longestLineWidth = (): number =>
+      Math.max(0, ...ta.value.split('\n').map((line) => measurer.measureText(line).width));
     ta.style.left = `${d.x}px`;
     ta.style.top = `${d.y}px`;
     ta.style.width = `${r.width * scale}px`;
@@ -77,14 +88,16 @@ export function initTools(ctx: EditorContext): void {
     caretBar.style.top = `${d.y + 2}px`;
     caretBar.style.height = `${Math.max(4, r.height * scale - 4)}px`;
     holder.appendChild(caretBar);
-    // Grow (never shrink) to fit the content: wrapped lines and Shift+Enter
-    // newlines push scrollHeight past the dragged height.
-    let minHeight = r.height * scale;
+    // Width follows the longest line (text never wraps); height follows the
+    // line count. Setting the width first keeps scrollHeight honest.
     const grow = (): void => {
+      curWidth = Math.max(minWidth, longestLineWidth() + 2); // +2 for the dashed border
+      ta.style.width = `${curWidth}px`;
+      ta.style.left = `${right - curWidth}px`;
       ta.style.height = 'auto';
-      minHeight = Math.max(minHeight, ta.scrollHeight);
-      ta.style.height = `${minHeight}px`;
-      caretBar.style.height = `${Math.max(4, minHeight - 4)}px`;
+      const height = Math.max(minHeight, ta.scrollHeight);
+      ta.style.height = `${height}px`;
+      caretBar.style.height = `${Math.max(4, height - 4)}px`;
     };
     ta.addEventListener('input', grow);
     grow();
@@ -99,7 +112,10 @@ export function initTools(ctx: EditorContext): void {
       // text tool ticked so the next drag starts another text box.
       if (!commit) { hooks.setTool('select'); return; }
       if (!value) return;
-      const node = new KonvaGlobal.Text({ x: r.x, y: r.y, width: r.width, align: 'right', text: value, fontSize, fill: color(), draggable: true });
+      // Keep the grown width (so the committed text does not re-wrap) and
+      // the dragged right edge: x shifts left as the box grew leftwards.
+      const nodeWidth = curWidth / scale;
+      const node = new KonvaGlobal.Text({ x: r.x + r.width - nodeWidth, y: r.y, width: nodeWidth, align: 'right', text: value, fontSize, fill: color(), draggable: true });
       tag(node, 'text');
       wire(node);
       layer.add(node as Konva.Shape);
@@ -111,7 +127,7 @@ export function initTools(ctx: EditorContext): void {
     };
     ta.addEventListener('keydown', (e) => {
       // Plain Enter commits; Shift+Enter falls through to the textarea's
-      // default newline, then the 'input' handler grows the box.
+      // default newline, then the 'input' handler grows the box vertically.
       if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); finish(true); }
       else if (e.key === 'Escape') finish(false);
     });
