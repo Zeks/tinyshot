@@ -35,9 +35,15 @@ export function textFontSize(height: number): number {
   return Math.max(8, Math.round(height));
 }
 
-/** Initial stage for a screenshot: at least 3x its size, screenshot centered. */
+/** Physical canvas limit: the stage is at most this many px square, and no
+ *  live element's borders may cross it. Single source of truth — change this
+ *  one number to try another cap. */
+export const MAX_CANVAS_SIZE = 6000;
+
+/** Initial stage for a screenshot: at least 3x its size, screenshot centered,
+ *  capped at MAX_CANVAS_SIZE. */
 export function initialStageSize(width: number, height: number, factor = 3): { width: number; height: number } {
-  return { width: width * factor, height: height * factor };
+  return { width: Math.min(width * factor, MAX_CANVAS_SIZE), height: Math.min(height * factor, MAX_CANVAS_SIZE) };
 }
 
 /** Position that centers a `width` x `height` item inside a stage of the given size. */
@@ -48,11 +54,20 @@ export function centeredPosition(stageWidth: number, stageHeight: number, width:
 /** Symmetric growth needed to keep `union` at least `pad` inside a stage of the
  *  given size. The stage grows by twice the overflow on each axis and every
  *  node (anchor included) shifts by the overflow, so the anchor stays at the
- *  stage center and no item is pinned. */
-export function symmetricGrowth(union: Rect, stageWidth: number, stageHeight: number, pad = 20): { dx: number; dy: number; width: number; height: number } {
-  const dx = Math.max(pad - union.x, union.x + union.width + pad - stageWidth, 0);
-  const dy = Math.max(pad - union.y, union.y + union.height + pad - stageHeight, 0);
+ *  stage center and no item is pinned. Growth is capped so the stage never
+ *  exceeds `maxSize` square. */
+export function symmetricGrowth(union: Rect, stageWidth: number, stageHeight: number, pad = 20, maxSize = MAX_CANVAS_SIZE): { dx: number; dy: number; width: number; height: number } {
+  const dx = Math.min(Math.max(pad - union.x, union.x + union.width + pad - stageWidth, 0), Math.max(0, (maxSize - stageWidth) / 2));
+  const dy = Math.min(Math.max(pad - union.y, union.y + union.height + pad - stageHeight, 0), Math.max(0, (maxSize - stageHeight) / 2));
   return { dx, dy, width: stageWidth + 2 * dx, height: stageHeight + 2 * dy };
+}
+
+/** Clamp a rect's origin so its borders stay inside a `maxSize` square. */
+export function clampRectToMax(r: Rect, maxSize = MAX_CANVAS_SIZE): { x: number; y: number } {
+  return {
+    x: Math.min(Math.max(r.x, 0), Math.max(0, maxSize - r.width)),
+    y: Math.min(Math.max(r.y, 0), Math.max(0, maxSize - r.height)),
+  };
 }
 
 /** Union (bounding box) of rects, or null when empty. */

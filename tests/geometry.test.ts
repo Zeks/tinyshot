@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { centeredPosition, initialStageSize, normalizeRect, symmetricGrowth, textFontSize, unionBounds, unzoomPoint, zoomPoint } from '../src/shared/geometry';
+import { MAX_CANVAS_SIZE, centeredPosition, clampRectToMax, initialStageSize, normalizeRect, symmetricGrowth, textFontSize, unionBounds, unzoomPoint, zoomPoint } from '../src/shared/geometry';
 
 describe('normalizeRect', () => {
   it('normalizes a down-right drag', () => {
@@ -43,6 +43,10 @@ describe('initialStageSize / centeredPosition', () => {
     expect(initialStageSize(400, 200)).toEqual({ width: 1200, height: 600 });
     expect(centeredPosition(1200, 600, 400, 200)).toEqual({ x: 400, y: 200 });
   });
+  it('caps the initial stage at MAX_CANVAS_SIZE', () => {
+    expect(initialStageSize(3000, 3000)).toEqual({ width: MAX_CANVAS_SIZE, height: MAX_CANVAS_SIZE });
+    expect(MAX_CANVAS_SIZE).toBe(6000);
+  });
 });
 
 describe('symmetricGrowth', () => {
@@ -57,6 +61,20 @@ describe('symmetricGrowth', () => {
   });
   it('uses the larger overflow per axis when both sides exceed', () => {
     expect(symmetricGrowth({ x: -10, y: 20, width: 1300, height: 100 }, 1200, 600)).toEqual({ dx: 110, dy: 0, width: 1420, height: 600 });
+  });
+  it('never grows the stage past MAX_CANVAS_SIZE', () => {
+    expect(symmetricGrowth({ x: 5900, y: 5900, width: 400, height: 200 }, 5900, 5900)).toEqual({ dx: 50, dy: 50, width: 6000, height: 6000 });
+    expect(symmetricGrowth({ x: -100, y: -100, width: 100, height: 100 }, 6000, 6000)).toEqual({ dx: 0, dy: 0, width: 6000, height: 6000 });
+  });
+});
+
+describe('clampRectToMax', () => {
+  it('keeps borders inside the square', () => {
+    expect(clampRectToMax({ x: 5900, y: -10, width: 400, height: 200 })).toEqual({ x: 5600, y: 0 });
+    expect(clampRectToMax({ x: 100, y: 100, width: 400, height: 200 })).toEqual({ x: 100, y: 100 });
+  });
+  it('pins an oversized rect to the origin', () => {
+    expect(clampRectToMax({ x: 50, y: 50, width: 7000, height: 7000 })).toEqual({ x: 0, y: 0 });
   });
 });
 
