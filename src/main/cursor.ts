@@ -1,4 +1,4 @@
-import { execFile } from 'node:child_process';
+import { execFile, spawn, type ChildProcess } from 'node:child_process';
 import { screen } from 'electron';
 
 /** The live cursor, frozen at hotkey time: position, shape type, and its real bitmap. */
@@ -26,7 +26,7 @@ export interface FrozenCursor {
 // alpha is in hbmColor and hbmMask is the AND mask only. Monochrome cursors
 // (I-beam, ...) have hbmColor=0: hbmMask is 2*h tall, XOR half then AND half
 // (AND=1: opaque, use XOR; AND=0: transparent).
-const SCRIPT = `
+const BOOT = `
 Add-Type -TypeDefinition @'
 using System;
 using System.Runtime.InteropServices;
@@ -48,17 +48,7 @@ public class CursorInfo {
 }
 '@
 Add-Type -AssemblyName System.Drawing
-$ci = New-Object CursorInfo+CURSORINFO
-$ci.cbSize = [System.Runtime.InteropServices.Marshal]::SizeOf($ci)
-[CursorInfo]::GetCursorInfo([ref]$ci) | Out-Null
-$hCursor = [CursorInfo]::CopyIcon($ci.hCursor)
-$ii = New-Object CursorInfo+ICONINFO
-[CursorInfo]::GetIconInfo($hCursor, [ref]$ii) | Out-Null
 $types = @{ 32512='arrow'; 32513='ibeam'; 32514='wait'; 32515='cross'; 32516='up-arrow'; 32642='size-nwse'; 32643='size-nesw'; 32644='size-we'; 32645='size-ns'; 32646='size-all'; 32648='no'; 32649='hand'; 32650='app-starting'; 32651='help'; 32671='pin'; 32672='person' }
-$type = 'custom'
-foreach ($id in $types.Keys) {
-  if ([CursorInfo]::LoadCursor([IntPtr]::Zero, [IntPtr]$id) -eq $ci.hCursor) { $type = $types[$id]; break }
-}
 # $topDown: negative biHeight returns rows top-down.
 function GetBits($hbm, $w, $h, $bits, $topDown = $false) {
   $hdr = New-Object CursorInfo+BITMAPINFOHEADER
@@ -69,6 +59,19 @@ function GetBits($hbm, $w, $h, $bits, $topDown = $false) {
   [CursorInfo]::GetDIBits($dc, $hbm, 0, $h, $buf, [ref]$hdr, 0) | Out-Null
   [CursorInfo]::ReleaseDC([IntPtr]::Zero, $dc) | Out-Null
   return @{ buf = $buf; stride = $stride }
+}
+`;
+
+const GRAB = `
+$ci = New-Object CursorInfo+CURSORINFO
+$ci.cbSize = [System.Runtime.InteropServices.Marshal]::SizeOf($ci)
+[CursorInfo]::GetCursorInfo([ref]$ci) | Out-Null
+$hCursor = [CursorInfo]::CopyIcon($ci.hCursor)
+$ii = New-Object CursorInfo+ICONINFO
+[CursorInfo]::GetIconInfo($hCursor, [ref]$ii) | Out-Null
+$type = 'custom'
+foreach ($id in $types.Keys) {
+  if ([CursorInfo]::LoadCursor([IntPtr]::Zero, [IntPtr]$id) -eq $ci.hCursor) { $type = $types[$id]; break }
 }
 if ($ii.hbmColor -eq 0) {
   $mbm = New-Object CursorInfo+BITMAP
@@ -118,19 +121,118 @@ $bitmap.Save($ms, [System.Drawing.Imaging.ImageFormat]::Png)
 @{ x = $ci.ptScreenPos.x; y = $ci.ptScreenPos.y; type = $type; hotspotX = $ii.xHotspot; hotspotY = $ii.yHotspot; width = $w; height = $h; mono = ($ii.hbmColor -eq 0); png = [Convert]::ToBase64String($ms.ToArray()) } | ConvertTo-Json -Compress
 `;
 
-export async function captureCursor(): Promise<FrozenCursor | null> {
-  try {
-    const out = await new Promise<string>((resolve, reject) => {
-      execFile('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', SCRIPT], { timeout: 10000 }, (err, stdout) => {
-        if (err) reject(err);
-        else resolve(stdout.trim().split('\n').pop() ?? '');
-      });
+// One-shot: compile + grab in a single process (~1s).
+const SCRIPT = BOOT + GRAB;
+
+// Daemon: compile once at startup, then answer 'grab' lines on stdin.
+// A hotkey grab is then just the Win32 calls + PNG encode (~30-60ms).
+const DAEMON = BOOT + `
+while ($true) {
+  $line = [Console]::In.ReadLine()
+  if ($null -eq $line) { break }
+  if ($line -eq 'grab') { ${GRAB}; Write-Output '__TINYSHOT_DONE__' }
+}
+`;
+
+let daemon: ChildProcess | null = null;
+let daemonBuffer = '';
+let daemonJson = '';
+let daemonPending: { resolve: (json: string) => void; reject: (err: Error) => void; timer: NodeJS.Timeout } | null = null;
+let daemonChain: Promise<void> = Promise.resolve();
+
+function ensureDaemon(): ChildProcess {
+  if (daemon && !daemon.killed) return daemon;
+  daemonBuffer = '';
+  daemonJson = '';
+  const child = spawn('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', DAEMON], { stdio: ['pipe', 'pipe', 'pipe'] });
+  child.stdout.on('data', (chunk: Buffer) => {
+    daemonBuffer += chunk.toString();
+    let idx: number;
+    while ((idx = daemonBuffer.indexOf('\n')) >= 0) {
+      const line = daemonBuffer.slice(0, idx).trim();
+      daemonBuffer = daemonBuffer.slice(idx + 1);
+      if (line === '__TINYSHOT_DONE__') {
+        const pending = daemonPending;
+        daemonPending = null;
+        if (pending) {
+          clearTimeout(pending.timer);
+          pending.resolve(daemonJson);
+          daemonJson = '';
+        }
+      } else if (line.startsWith('{')) {
+        daemonJson = line;
+      }
+    }
+  });
+  child.on('exit', () => {
+    if (daemon === child) daemon = null;
+    if (daemonPending) {
+      const pending = daemonPending;
+      daemonPending = null;
+      clearTimeout(pending.timer);
+      pending.reject(new Error('cursor grabber exited'));
+    }
+  });
+  child.on('error', () => { if (daemon === child) daemon = null; });
+  child.stderr.resume();
+  daemon = child;
+  return child;
+}
+
+/** Warm the PowerShell daemon (Add-Type compile) before the first hotkey. */
+export function startCursorGrabber(): void {
+  ensureDaemon();
+}
+
+export function stopCursorGrabber(): void {
+  daemon?.kill();
+  daemon = null;
+}
+
+function grabViaDaemon(): Promise<string> {
+  const run = async (): Promise<string> => {
+    const child = ensureDaemon();
+    return new Promise<string>((resolve, reject) => {
+      const timer = setTimeout(() => {
+        daemonPending = null;
+        child.kill();
+        daemon = null;
+        reject(new Error('cursor grabber timeout'));
+      }, 10000);
+      daemonPending = { resolve, reject, timer };
+      child.stdin?.write('grab\n');
     });
+  };
+  // Serialize grabs: the daemon answers one at a time.
+  const result = daemonChain.then(run, run);
+  daemonChain = result.then(() => undefined, () => undefined);
+  return result;
+}
+
+function grabViaOneShot(): Promise<string> {
+  return new Promise<string>((resolve, reject) => {
+    execFile('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', SCRIPT], { timeout: 10000 }, (err, stdout) => {
+      if (err) reject(err);
+      else resolve(stdout.trim().split('\n').pop() ?? '');
+    });
+  });
+}
+
+export async function captureCursor(): Promise<FrozenCursor | null> {
+  // Hotkey-time position, read synchronously before any PowerShell round-trip.
+  const syncPoint = screen.getCursorScreenPoint();
+  try {
+    let out: string;
+    try {
+      out = await grabViaDaemon();
+    } catch {
+      out = await grabViaOneShot();
+    }
     const j = JSON.parse(out) as { x: number; y: number; type: string; hotspotX: number; hotspotY: number; width: number; height: number; mono: boolean; png: string };
     if (!j.width || !j.height || !j.png) return null;
-    const scaleFactor = screen.getDisplayNearestPoint({ x: j.x, y: j.y }).scaleFactor;
+    const scaleFactor = screen.getDisplayNearestPoint(syncPoint).scaleFactor;
     return {
-      x: j.x, y: j.y, type: j.type,
+      x: syncPoint.x, y: syncPoint.y, type: j.type,
       png: j.png ? Buffer.from(j.png, 'base64') : null,
       hotspot: { x: j.hotspotX, y: j.hotspotY },
       width: j.width, height: j.height, scaleFactor, mono: Boolean(j.mono),

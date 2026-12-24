@@ -4,6 +4,7 @@ import { tempRoot } from '../shared/naming';
 import { createState, loadSettings, registerHotkey } from './state';
 import { createTray, openEditor, showOverlay } from './windows';
 import { registerIpc } from './ipc';
+import { startCursorGrabber, stopCursorGrabber } from './cursor';
 
 const state = createState();
 const isDev = !app.isPackaged;
@@ -14,6 +15,9 @@ app.whenReady().then(() => {
     return;
   }
   loadSettings(state);
+  // Warm the cursor-grabber daemon (PowerShell Add-Type compile) so the
+  // first hotkey does not pay for it.
+  startCursorGrabber();
   // Reverted-canvas stashes only live until relaunch.
   fs.rmSync(tempRoot(state.settings.targetFolder), { recursive: true, force: true });
   registerIpc(state, {
@@ -25,7 +29,7 @@ app.whenReady().then(() => {
   if (isDev) console.log('TinyShot dev mode — hotkey:', state.settings.hotkey);
 });
 
-app.on('will-quit', () => globalShortcut.unregisterAll());
+app.on('will-quit', () => { globalShortcut.unregisterAll(); stopCursorGrabber(); });
 app.on('window-all-closed', () => {
   /* Stay in the tray; Quit comes from the tray menu. */
 });

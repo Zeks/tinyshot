@@ -59,14 +59,18 @@ export function openSettings(state: AppState): void {
 
 export async function showOverlay(state: AppState): Promise<void> {
   if (state.overlayWins.size) return;
-  // Freeze every display first: the overlay paints over static snapshots,
-  // never the live desktop. One window per display (mixed sizes/DPI make a
-  // single spanning window unreliable); mouse events are broadcast between
-  // windows in virtual-screen coordinates.
-  await captureDisplays(state);
+  // Freeze every display and create the windows at once: the windows show
+  // immediately (dark, empty) and the snapshot is sent as soon as both the
+  // page load and the capture finish. The overlay paints over static
+  // snapshots, never the live desktop. One window per display (mixed
+  // sizes/DPI make a single spanning window unreliable); mouse events are
+  // broadcast between windows in virtual-screen coordinates.
+  const capturePromise = captureDisplays(state).catch((err) => console.error('capture failed', err));
+  const loads: Promise<void>[] = [];
   for (const display of screen.getAllDisplays()) {
     const win = new BrowserWindow({
       ...display.bounds,
+      show: false,
       frame: false,
       transparent: false,
       alwaysOnTop: true,
@@ -79,27 +83,33 @@ export async function showOverlay(state: AppState): Promise<void> {
     win.setAlwaysOnTop(true, 'screen-saver');
     win.on('closed', () => state.overlayWins.delete(display.id));
     state.overlayWins.set(display.id, win);
-    void win.loadFile(renderer('overlay')).then(() => {
-      const snap = state.snapshots.get(display.id);
-      const fc = state.frozenCursor;
-      win.webContents.send('overlay:init', {
-        origin: { x: display.bounds.x, y: display.bounds.y },
-        dataUrl: snap ? `data:image/png;base64,${snap.png.toString('base64')}` : null,
-        // Cursor as recorded at hotkey time, display-local DIP.
-        cursor: fc ? { x: fc.x - display.bounds.x, y: fc.y - display.bounds.y } : null,
-        cursorPng: fc?.png ? `data:image/png;base64,${fc.png.toString('base64')}` : null,
-        cursorHotspot: fc ? fc.hotspot : { x: 0, y: 0 },
-        cursorSize: fc ? { width: fc.width, height: fc.height } : { width: 32, height: 32 },
-        cursorScaleFactor: fc?.scaleFactor ?? display.scaleFactor,
-        cursorType: fc?.type ?? 'arrow',
-        cursorMono: fc?.mono ?? false,
-        scaleFactor: display.scaleFactor,
-        withCursor: state.settings.captureWithCursor,
-      });
-    });
-    win.show();
+    loads.push(win.loadFile(renderer('overlay')).then(() => undefined));
+    // Do NOT show yet: desktopCapturer photographs the screen, so a shown
+    // window would be captured as part of its own snapshot (gray on gray).
   }
+  await Promise.all([capturePromise, ...loads]);
+  for (const win of state.overlayWins.values()) win.show();
   state.overlayWins.get(screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).id)?.focus();
+  for (const display of screen.getAllDisplays()) {
+    const win = state.overlayWins.get(display.id);
+    if (!win || win.isDestroyed()) continue;
+    const snap = state.snapshots.get(display.id);
+    const fc = state.frozenCursor;
+    win.webContents.send('overlay:init', {
+      origin: { x: display.bounds.x, y: display.bounds.y },
+      dataUrl: snap ? `data:image/png;base64,${snap.png.toString('base64')}` : null,
+      // Cursor as recorded at hotkey time, display-local DIP.
+      cursor: fc ? { x: fc.x - display.bounds.x, y: fc.y - display.bounds.y } : null,
+      cursorPng: fc?.png ? `data:image/png;base64,${fc.png.toString('base64')}` : null,
+      cursorHotspot: fc ? fc.hotspot : { x: 0, y: 0 },
+      cursorSize: fc ? { width: fc.width, height: fc.height } : { width: 32, height: 32 },
+      cursorScaleFactor: fc?.scaleFactor ?? display.scaleFactor,
+      cursorType: fc?.type ?? 'arrow',
+      cursorMono: fc?.mono ?? false,
+      scaleFactor: display.scaleFactor,
+      withCursor: state.settings.captureWithCursor,
+    });
+  }
 }
 
 export function openEditor(state: AppState, file: string, displayId?: number): void {

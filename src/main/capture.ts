@@ -23,10 +23,16 @@ export async function captureDisplays(state: AppState): Promise<void> {
     return { x: p.x, y: p.y, type: 'arrow', png: null, hotspot: { x: 0, y: 0 }, width: 32, height: 32, scaleFactor: screen.getDisplayNearestPoint(p).scaleFactor, mono: false } satisfies FrozenCursor;
   })();
   state.snapshots.clear();
-  for (const display of screen.getAllDisplays()) {
-    const source = await displaySource(display);
-    if (source) state.snapshots.set(display.id, { png: source.thumbnail.toPNG() });
-  }
+  // Parallel: each displaySource() is a full desktopCapturer round-trip.
+  const results = await Promise.all(screen.getAllDisplays().map(async (display) => {
+    try {
+      const source = await displaySource(display);
+      return source ? [display.id, { png: source.thumbnail.toPNG() }] as const : null;
+    } catch {
+      return null;
+    }
+  }));
+  for (const result of results) if (result) state.snapshots.set(result[0], result[1]);
 }
 
 export function clearSnapshots(state: AppState): void {

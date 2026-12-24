@@ -5,10 +5,9 @@ const dimTop = $('dim-top'), dimBottom = $('dim-bottom'), dimLeft = $('dim-left'
 const selection = $('selection');
 const actions = $('actions');
 const snapshot = $('snapshot') as HTMLImageElement;
+const cursorImg = $('cursor-img') as HTMLImageElement;
 
 let origin = { x: 0, y: 0 };
-let cleanDataUrl: string | null = null;
-let cursorDataUrl: string | null = null;
 let withCursor = true;
 let frozenCursor: { x: number; y: number } | null = null;
 let cursorPng: string | null = null;
@@ -44,36 +43,30 @@ function drawCursor(ctx: CanvasRenderingContext2D, x: number, y: number, size: n
   ctx.stroke();
 }
 
-function applySnapshot(): void {
-  const src = withCursor && cursorDataUrl ? cursorDataUrl : cleanDataUrl;
-  if (src) snapshot.src = src;
-}
-
-/** Pre-render the cursor variant once: clean image + the recorded cursor bitmap at its frozen position. */
-async function buildCursorVariant(): Promise<void> {
-  if (!cleanDataUrl || !frozenCursor) return;
-  const img = new Image();
-  await new Promise<void>((resolve, reject) => { img.onload = () => resolve(); img.onerror = () => reject(new Error('snapshot load')); img.src = cleanDataUrl!; });
-  const canvas = document.createElement('canvas');
-  canvas.width = img.naturalWidth;
-  canvas.height = img.naturalHeight;
-  const ctx = canvas.getContext('2d')!;
-  ctx.drawImage(img, 0, 0);
+/** Place the recorded cursor as its own <img> over the snapshot: no full-display re-encode. */
+function placeCursor(): void {
+  if (!frozenCursor) { cursorImg.hidden = true; return; }
   const hx = frozenCursor.x * scaleFactor;
   const hy = frozenCursor.y * scaleFactor;
+  const ratio = scaleFactor / cursorScaleFactor;
   if (cursorPng) {
-    const ci = new Image();
-    await new Promise<void>((resolve, reject) => { ci.onload = () => resolve(); ci.onerror = () => reject(new Error('cursor load')); ci.src = cursorPng!; });
-    const ratio = scaleFactor / cursorScaleFactor;
+    cursorImg.src = cursorPng;
     // Monochrome cursors XOR against the background (black I on white, white on black).
-    if (cursorMono) ctx.globalCompositeOperation = 'difference';
-    ctx.drawImage(ci, hx - cursorHotspot.x * ratio, hy - cursorHotspot.y * ratio, cursorSize.width * ratio, cursorSize.height * ratio);
-    ctx.globalCompositeOperation = 'source-over';
+    cursorImg.style.mixBlendMode = cursorMono ? 'difference' : 'normal';
   } else {
-    drawCursor(ctx, hx, hy, 32 * scaleFactor);
+    // Polygon fallback: rasterize the arrow once onto a tiny canvas.
+    const canvas = document.createElement('canvas');
+    canvas.width = 32 * scaleFactor;
+    canvas.height = 32 * scaleFactor;
+    drawCursor(canvas.getContext('2d')!, 0, 0, 32 * scaleFactor);
+    cursorImg.src = canvas.toDataURL('image/png');
+    cursorImg.style.mixBlendMode = 'normal';
   }
-  cursorDataUrl = canvas.toDataURL('image/png');
-  applySnapshot();
+  cursorImg.style.left = `${hx - cursorHotspot.x * ratio}px`;
+  cursorImg.style.top = `${hy - cursorHotspot.y * ratio}px`;
+  cursorImg.style.width = `${cursorSize.width * ratio}px`;
+  cursorImg.style.height = `${cursorSize.height * ratio}px`;
+  cursorImg.hidden = !withCursor;
 }
 let start: { x: number; y: number } | null = null;
 let current: Rect | null = null;
@@ -174,7 +167,7 @@ window.tinyshot.onOverlayMouse((msg) => handleMouse(msg.type, msg.x, msg.y, fals
 $('btn-cursor').addEventListener('click', () => {
   withCursor = !withCursor;
   $('btn-cursor').setAttribute('aria-pressed', String(withCursor));
-  applySnapshot();
+  cursorImg.hidden = !withCursor;
   window.tinyshot.setCursorPref(withCursor);
 });
 $('btn-ok').addEventListener('click', () => {
@@ -196,9 +189,9 @@ window.addEventListener('keydown', (e) => {
 window.tinyshot.onOverlayInit((args) => {
   origin = args.origin;
   (window as unknown as { __origin: { x: number; y: number } }).__origin = origin;
-  cleanDataUrl = args.dataUrl;
+  if (args.dataUrl) snapshot.src = args.dataUrl;
   frozenCursor = args.cursor;
-  cursorPng = args.cursorPng;
+  cursorPng = args.cursorPng ?? null;
   cursorMono = Boolean(args.cursorMono);
   cursorHotspot = args.cursorHotspot;
   cursorSize = args.cursorSize;
@@ -206,8 +199,7 @@ window.tinyshot.onOverlayInit((args) => {
   scaleFactor = args.scaleFactor || 1;
   withCursor = args.withCursor;
   $('btn-cursor').setAttribute('aria-pressed', String(withCursor));
-  applySnapshot();
-  void buildCursorVariant().catch(() => { /* clean variant still shown */ });
+  placeCursor();
   paint();
 });
 paint();
