@@ -18,3 +18,4 @@
 - Renderer code compiles as ES modules from `src/renderer`; main/preload as CommonJS.
 - Editor hotkeys use `e.code` (physical key) so the Russian layout works.
 - Decisions are recorded one question at a time in `docs/tinyshot-decisions.md`.
+- Read `docs/gotchas.md` before writing CDP capture/debug scripts or launching/maximizing Windows apps (the closed-WebSocket `evalJs` hang and the multi-monitor maximize traps bite every time).

@@ -13,6 +13,22 @@ annotate, blur, erase, and collage screenshots before saving.
 > Windows 11 first; Linux support is planned. Portable only — no installer,
 > no auto-update.
 
+## Screenshots
+
+Press **Ctrl + PrintScreen** and drag a region — the overlay freezes the
+displays and dims everything except your selection:
+
+![Region overlay](docs/screenshots/overlay.png)
+
+Annotate in the editor (rectangles, arrows, text, blur, erase) — edits
+autosave as a canvas beside the pristine original:
+
+![Editor](docs/screenshots/editor.png)
+
+Browse older screenshots by date, double-click to open, **Ctrl + C** to copy:
+
+![Browser](docs/screenshots/browser.png)
+
 ## Launch
 
 ### Easiest (Windows, from source)
@@ -49,8 +65,8 @@ no installation needed.
 ## Use
 
 1. Press the hotkey — default **Ctrl + PrintScreen** (changeable in Settings).
-2. Drag a rectangle over the area you want. The overlay dims only the monitor
-   under your cursor.
+2. Drag a rectangle over the area you want. The overlay freezes the displays
+   and dims everything except your selection.
 3. Click **✓** to accept, **▭** to re-drag, or **✕** to cancel.
 4. The screenshot is saved as `YYYYMMDD_hhmmss.png` inside
    `Pictures/Screenshots/YYYYMMDD/` (changeable in Settings), and the editor
@@ -62,12 +78,17 @@ no installation needed.
   (transparent) regions.
 - Every element can be dragged, resized, and deleted (`Delete`).
 - **Ctrl + mouse wheel** zooms around the cursor.
-- The strip below the canvas shows your recent 100 screenshots; click one to
-  switch to it (your edits are kept in memory).
+- The strip below the canvas shows your recent 100 screenshots: click to
+  select (Ctrl/Shift for several), double-click or **Enter** to open,
+  **Ctrl + C** to copy, **Delete** to scrap. Your edits are kept in memory.
+- **Browse…** opens the screenshot browser: a folder tree on the left,
+  thumbnails on the right, double-click to open, **Ctrl + C** to copy for
+  pasting into any canvas.
 - **Ctrl + C** copies the flattened edited canvas to the system clipboard;
-  **Ctrl + V** pastes at native size.
-- Closing the editor (or pressing **Ctrl + S**) overwrites the original PNG
-  and returns to the tray.
+  **Ctrl + V** pastes at native size. Paste a TinyShot screenshot from
+  another app and its drawing instructions come with it.
+- Edits autosave as `<stem>_canvas.png` + scene JSON beside the original —
+  the original PNG is never altered. Closing the editor returns to the tray.
 
 ## Development
 
@@ -78,7 +99,7 @@ npm run build # type-check and build (main + renderer)
 ```
 
 See [`docs/tinyshot-decisions.md`](docs/tinyshot-decisions.md) for the design
-decisions (Q1–Q20) and [`docs/npm-security.md`](docs/npm-security.md) for the
+decisions (Q1–Q27) and [`docs/npm-security.md`](docs/npm-security.md) for the
 npm supply-chain rules this project follows.
 
 ## Requirements
