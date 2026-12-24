@@ -232,7 +232,9 @@ and the editor rebuilds a `paste` node by ref (no base64 blob in the scene).
 button, singleton). Left: scrollable folder tree (PNG-bearing dirs only,
 `canvases`/`temp` pruned, recursive PNG counts, top-level expanded). Right:
 scrollable grid of PNGs only (JSON never shown), newest first, thumbnails
-resized in main via `nativeImage` and lazy-loaded with IntersectionObserver.
+resized in main via `nativeImage` in windowed batches (viewport + overscan
+only, one batch per scroll) through a concurrency-3 queue sorted by distance
+to the viewport centre, so visible thumbnails decode first.
 Thumbnail width adjustable 40–600px (localStorage). Double-click opens the
 canvas; Ctrl+C (click / Ctrl+click / Shift+click selection) writes pixels of
 the first selection plus a draw-instruction payload of all selections as
