@@ -30,8 +30,56 @@ export function initPersistence(ctx: EditorContext): void {
     // First edit (not first save): a browser-arrived file joins the flow at
     // the front right now; the 500ms debounce below is just its autosave.
     if (state.viaBrowser && state.currentFile) void promoteFlowFront(state.currentFile);
+    scheduleFlowThumb();
     if (state.autoSaveTimer) clearTimeout(state.autoSaveTimer);
     state.autoSaveTimer = setTimeout(() => void hooks.saveCurrent(), 500);
+  }
+
+  // Flow thumbnails are a scaled-down Ctrl+C crop of the *live* canvas
+  // (exportDataUrl(liveBounds()), the deselected union — the same rect
+  // saveCurrent writes), not the on-disk _canvas.png, so they track user
+  // actions before the 500ms autosave lands. Debounced: exportDataUrl
+  // re-renders the whole stage.
+  let flowThumbTimer: ReturnType<typeof setTimeout> | null = null;
+  let flowThumbSeq = 0;
+  function sizeFlowImg(img: HTMLImageElement): void {
+    const height = state.settings?.flowThumbSize ?? 120;
+    const w = img.naturalWidth && img.naturalHeight ? img.naturalWidth / img.naturalHeight : 16 / 9;
+    img.style.height = `${height}px`;
+    img.style.width = `${Math.max(1, Math.round(height * w))}px`;
+  }
+  function scheduleFlowThumb(): void {
+    const file = state.currentFile;
+    if (!file) return;
+    if (flowThumbTimer) clearTimeout(flowThumbTimer);
+    flowThumbTimer = setTimeout(() => { flowThumbTimer = null; void updateFlowThumb(file); }, 120);
+  }
+  async function updateFlowThumb(file: string): Promise<void> {
+    if (file !== state.currentFile) return;
+    const img = flowEl.querySelector<HTMLImageElement>(`img[title="${CSS.escape(file)}"]`);
+    if (!img) return;
+    const crop = hooks.liveBounds();
+    if (!crop) return;
+    const dataUrl = hooks.exportDataUrl(crop);
+    const seq = ++flowThumbSeq;
+    const src = await new Promise<{ src: string; width: number; height: number } | null>((resolve) => {
+      const probe = new Image();
+      probe.onload = () => {
+        const height = state.settings?.flowThumbSize ?? 120;
+        const width = Math.max(1, Math.round(height * probe.naturalWidth / probe.naturalHeight));
+        const c = document.createElement('canvas');
+        c.width = width; c.height = height;
+        c.getContext('2d')!.drawImage(probe, 0, 0, width, height);
+        resolve({ src: c.toDataURL('image/png'), width, height });
+      };
+      probe.onerror = () => resolve(null);
+      probe.src = dataUrl;
+    });
+    // A newer action (or a file switch) superseded this export: keep its thumb.
+    if (!src || seq !== flowThumbSeq || file !== state.currentFile) return;
+    if (img.title !== file) return;
+    img.src = src.src;
+    sizeFlowImg(img);
   }
 
   /** Saves run through a queue so overlapping triggers (auto-save, Ctrl+S, flush) never interleave. */
@@ -84,6 +132,7 @@ export function initPersistence(ctx: EditorContext): void {
     tr.moveToTop();
     hooks.fitCanvas();
     hooks.centerInViewport();
+    scheduleFlowThumb();
   }
 
   function markActive(file: string): void {
@@ -285,11 +334,12 @@ export function initPersistence(ctx: EditorContext): void {
 
   async function makeFlowImg(file: string): Promise<HTMLImageElement> {
     const img = document.createElement('img');
-    img.src = await window.tinyshot.loadBase(file);
     img.title = file;
-    const size = state.settings?.flowThumbSize ?? 120;
-    img.style.height = `${size}px`;
-    img.style.width = `${Math.round(size * 16 / 9)}px`;
+    // Size to the loaded image's true aspect (a _canvas.png is a Ctrl+C
+    // crop, not 16:9); updateFlowThumb refines the open file's tile live.
+    img.addEventListener('load', () => sizeFlowImg(img));
+    sizeFlowImg(img);
+    img.src = await window.tinyshot.loadBase(file);
     img.classList.toggle('active', file === state.currentFile);
     img.addEventListener('click', (e) => {
       selectFlow(file, e);
@@ -319,6 +369,7 @@ export function initPersistence(ctx: EditorContext): void {
     // the next refreshFlow / relaunch.
     flowFiles.unshift(file);
     flowEl.prepend(await makeFlowImg(file));
+    scheduleFlowThumb();
   }
 
   async function refreshFlow(): Promise<void> {
@@ -327,6 +378,8 @@ export function initPersistence(ctx: EditorContext): void {
     flowAnchor = null;
     flowEl.innerHTML = '';
     for (const file of flowFiles) flowEl.appendChild(await makeFlowImg(file));
+    // Disk thumbs are stale for the open file until its next save; go live.
+    scheduleFlowThumb();
   }
 
   hooks.pushUndo = pushUndo;
@@ -334,6 +387,7 @@ export function initPersistence(ctx: EditorContext): void {
   hooks.redo = redo;
   hooks.refreshUndoButtons = refreshUndoButtons;
   hooks.scheduleAutoSave = scheduleAutoSave;
+  hooks.scheduleFlowThumb = scheduleFlowThumb;
   hooks.saveCurrent = saveCurrent;
   hooks.saveAs = saveAs;
   hooks.loadBaseImage = loadBaseImage;
