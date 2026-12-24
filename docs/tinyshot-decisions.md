@@ -240,6 +240,16 @@ canvas; Ctrl+C (click / Ctrl+click / Shift+click selection) writes pixels of
 the first selection plus a draw-instruction payload of all selections as
 `paste` refs, so Ctrl+V in any canvas rebuilds them by reference.
 
+## Q27 — Browser-opened screenshots join the flow only when edited
+
+**Decision:** Only browser arrivals promote, and only on first *edit*
+(`scheduleAutoSave`, before the 500ms autosave debounce), via a
+`viaBrowser` flag threaded `browser:open` → `editor:init` → `openFile`;
+flow/capture/tray opens clear it. The flow (`editor:listRecent`) sorts by
+freshness = max(original, `_canvas.png`, scene JSON) mtime, so the
+pending autosave keeps the promoted file at the front on the next
+refresh / relaunch. Merely opening a browser file never reorders.
+
 ## Q23 — Work on feature branches; ask before merging
 
 **Decision:** All work lands on a feature branch (e.g. `feature/<name>`), never

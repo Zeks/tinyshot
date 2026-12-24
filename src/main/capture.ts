@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import { randomBytes } from 'node:crypto';
 import path from 'node:path';
 import type { Rect } from '../shared/geometry';
-import { buildScreenshotPath } from '../shared/naming';
+import { buildScreenshotPath, canvasPathFor, scenePathFor } from '../shared/naming';
 import { writeAtomic, type AppState, type DisplaySnapshot } from './state';
 import { captureCursor, type FrozenCursor } from './cursor';
 
@@ -154,8 +154,21 @@ export async function captureAndSave(state: AppState, rect: Rect, withCursorFlag
   return { file, displayId };
 }
 
+const mtimeMs = (p: string): number => {
+  try { return fs.statSync(p).mtimeMs; } catch { return 0; }
+};
+
+/**
+ * Flow freshness: the newest of the original, its `_canvas.png` and its
+ * scene JSON. Edits only write the canvas files, so an old screenshot
+ * opened from the browser stays where it was until first edited — then
+ * its canvas mtime lifts it to the front of the flow.
+ */
+export function flowFreshness(file: string): number {
+  return Math.max(mtimeMs(file), mtimeMs(canvasPathFor(file)), mtimeMs(scenePathFor(file)));
+}
+
 export function listRecent(state: AppState, limit: number): string[] {
-  const root = path.join(state.settings.targetFolder, 'screenshots');
   const files: { file: string; mtime: number }[] = [];
   const walk = (dir: string): void => {
     let entries: fs.Dirent[];
@@ -168,14 +181,21 @@ export function listRecent(state: AppState, limit: number): string[] {
       const full = path.join(dir, e.name);
       if (e.isDirectory()) walk(full);
       else if (e.isFile() && e.name.toLowerCase().endsWith('.png')) {
-        try {
-          files.push({ file: full, mtime: fs.statSync(full).mtimeMs });
-        } catch {
-          /* ignore */
-        }
+        files.push({ file: full, mtime: flowFreshness(full) });
       }
     }
   };
-  walk(root);
+  walk(path.join(state.settings.targetFolder, 'screenshots'));
+  // Legacy flat files live directly in the target folder (Windows' own
+  // `Screenshot YYYY-MM-DD hhmmss.png`): they belong in the flow too, or a
+  // browser-opened one is installed only until the next refreshFlow().
+  try {
+    for (const e of fs.readdirSync(state.settings.targetFolder, { withFileTypes: true })) {
+      if (e.isFile() && e.name.toLowerCase().endsWith('.png')) {
+        const full = path.join(state.settings.targetFolder, e.name);
+        files.push({ file: full, mtime: flowFreshness(full) });
+      }
+    }
+  } catch { /* no target folder */ }
   return files.sort((a, b) => b.mtime - a.mtime).slice(0, limit).map((f) => f.file);
 }

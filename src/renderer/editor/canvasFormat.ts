@@ -33,7 +33,7 @@ export function sanitizeItem(raw: unknown): Serialized | null {
     if (typeof s.src === 'string' && /^data:image\/png;base64,/.test(s.src)) item.src = s.src;
     if (s.ref && typeof s.ref === 'object') {
       const ref = s.ref as Record<string, unknown>;
-      if (/^[\w-]+$/.test(String(ref.stem ?? '')) && (ref.dateFolder === '' || /^\d{8}$/.test(String(ref.dateFolder ?? '')))) {
+      if (/^[\w\-() ]+$/.test(String(ref.stem ?? '')) && (ref.dateFolder === '' || /^\d{8}$/.test(String(ref.dateFolder ?? '')))) {
         item.ref = { stem: String(ref.stem), dateFolder: String(ref.dateFolder ?? '') };
       }
     }

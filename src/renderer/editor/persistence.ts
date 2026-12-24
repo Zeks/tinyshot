@@ -26,6 +26,9 @@ export function initPersistence(ctx: EditorContext): void {
   }
 
   function scheduleAutoSave(): void {
+    // First edit (not first save): a browser-arrived file joins the flow at
+    // the front right now; the 500ms debounce below is just its autosave.
+    if (state.viaBrowser && state.currentFile) void promoteFlowFront(state.currentFile);
     if (state.autoSaveTimer) clearTimeout(state.autoSaveTimer);
     state.autoSaveTimer = setTimeout(() => void hooks.saveCurrent(), 500);
   }
@@ -77,7 +80,8 @@ export function initPersistence(ctx: EditorContext): void {
     flowEl.querySelectorAll<HTMLImageElement>('img').forEach((img) => img.classList.toggle('active', img.title === file));
   }
 
-  async function openFile(file: string): Promise<void> {
+  async function openFile(file: string, viaBrowser = false): Promise<void> {
+    state.viaBrowser = viaBrowser;
     const gen = ++state.openGeneration;
     const isStale = (): boolean => gen !== state.openGeneration;
     undoStack.clear();
@@ -239,28 +243,48 @@ export function initPersistence(ctx: EditorContext): void {
   document.addEventListener('click', closeFlowMenu);
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeFlowMenu(); });
 
+  async function makeFlowImg(file: string): Promise<HTMLImageElement> {
+    const img = document.createElement('img');
+    img.src = await window.tinyshot.loadBase(file);
+    img.title = file;
+    const size = state.settings?.flowThumbSize ?? 120;
+    img.style.height = `${size}px`;
+    img.style.width = `${Math.round(size * 16 / 9)}px`;
+    img.classList.toggle('active', file === state.currentFile);
+    img.addEventListener('click', (e) => selectFlow(file, e));
+    img.addEventListener('dblclick', () => void openFile(file));
+    img.addEventListener('contextmenu', (e) => {
+      e.preventDefault();
+      if (!flowSelected.has(file)) selectFlow(file, e);
+      void showFlowMenu(file, e.clientX, e.clientY);
+    });
+    return img;
+  }
+
+  /** Move the just-edited browser file to the front of the flow, live. */
+  async function promoteFlowFront(file: string): Promise<void> {
+    const idx = flowFiles.indexOf(file);
+    if (idx === 0) return;
+    if (idx > 0) {
+      flowFiles.splice(idx, 1);
+      flowFiles.unshift(file);
+      const img = flowEl.querySelector<HTMLImageElement>(`img[title="${CSS.escape(file)}"]`);
+      if (img) flowEl.prepend(img);
+      return;
+    }
+    // Not in the flow yet (older than the top 100): install it at the front.
+    // The canvas mtime written by the pending autosave keeps it there on
+    // the next refreshFlow / relaunch.
+    flowFiles.unshift(file);
+    flowEl.prepend(await makeFlowImg(file));
+  }
+
   async function refreshFlow(): Promise<void> {
     flowFiles = await window.tinyshot.listRecent(100);
     flowSelected.clear();
     flowAnchor = null;
     flowEl.innerHTML = '';
-    for (const file of flowFiles) {
-      const img = document.createElement('img');
-      img.src = await window.tinyshot.loadBase(file);
-      img.title = file;
-      const size = state.settings?.flowThumbSize ?? 120;
-      img.style.height = `${size}px`;
-      img.style.width = `${Math.round(size * 16 / 9)}px`;
-      img.classList.toggle('active', file === state.currentFile);
-      img.addEventListener('click', (e) => selectFlow(file, e));
-      img.addEventListener('dblclick', () => void openFile(file));
-      img.addEventListener('contextmenu', (e) => {
-        e.preventDefault();
-        if (!flowSelected.has(file)) selectFlow(file, e);
-        void showFlowMenu(file, e.clientX, e.clientY);
-      });
-      flowEl.appendChild(img);
-    }
+    for (const file of flowFiles) flowEl.appendChild(await makeFlowImg(file));
   }
 
   hooks.pushUndo = pushUndo;
