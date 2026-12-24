@@ -1,5 +1,5 @@
 ﻿import type Konva from 'konva';
-import { MAX_CANVAS_SIZE, clampRectToMax, symmetricGrowth, unionBounds, unzoomPoint, zoomPoint, type Rect } from '../shared/geometry.js';
+import { MAX_CANVAS_SIZE, arrowPolygonPoints, clampRectToMax, symmetricGrowth, unionBounds, unzoomPoint, zoomPoint, type Rect } from '../shared/geometry.js';
 import { $, KonvaGlobal, type EditorContext, type ViewState } from './context.js';
 import { kindOf } from './types.js';
 
@@ -13,10 +13,37 @@ export function initViewport(ctx: EditorContext): void {
   function liveNodes(): Konva.Node[] {
     return layer.children.filter((n) => n !== tr && (n as Konva.Node & { tinyshotKind?: string }).tinyshotKind);
   }
+  /** A node's rect in stage coords. Arrows need their own: Konva's
+   *  `getClientRect()` expands only in Y for the arrowhead (see
+   *  `arrowPolygonPoints`), so a vertical/steep arrow's head is cut off in
+   *  X by every union built on it — copy crops, stage growth, clamping.
+   *  Transform the shaft + head corners to stage coords and pad by the
+   *  stroke half-width (a local disk of that radius maps to an ellipse
+   *  whose per-axis reach is the transform's row norm). */
+  function stageRect(n: Konva.Node): Rect {
+    if (!(n instanceof KonvaGlobal.Arrow)) return n.getClientRect({ relativeTo: stage });
+    const pts = arrowPolygonPoints(n.points(), {
+      pointerLength: n.pointerLength(), pointerWidth: n.pointerWidth(),
+      pointerAtEnding: n.pointerAtEnding(), pointerAtBeginning: n.pointerAtBeginning(),
+    });
+    if (!pts.length) return { x: 0, y: 0, width: 0, height: 0 };
+    const tr = n.getAbsoluteTransform(stage);
+    const m = tr.m;
+    let minX = Infinity; let minY = Infinity; let maxX = -Infinity; let maxY = -Infinity;
+    for (const p of pts) {
+      const q = tr.point(p);
+      minX = Math.min(minX, q.x); minY = Math.min(minY, q.y);
+      maxX = Math.max(maxX, q.x); maxY = Math.max(maxY, q.y);
+    }
+    const strokeW = n.stroke() ? (n.strokeWidth() ?? 0) : 0;
+    const padX = strokeW / 2 * Math.hypot(m[0], m[2]);
+    const padY = strokeW / 2 * Math.hypot(m[1], m[3]);
+    return { x: minX - padX, y: minY - padY, width: maxX - minX + 2 * padX, height: maxY - minY + 2 * padY };
+  }
   function unionOf(nodes: Konva.Node[]): Rect | null {
     const rects: Rect[] = [];
     for (const n of nodes) {
-      const r = n.getClientRect({ relativeTo: stage });
+      const r = stageRect(n);
       if (r.width > 0 && r.height > 0) rects.push({ x: r.x, y: r.y, width: r.width, height: r.height });
     }
     return unionBounds(rects);
@@ -83,7 +110,7 @@ export function initViewport(ctx: EditorContext): void {
    *  (resize moves: the node itself may have been placed past the limit). */
   function clampNodes(): void {
     for (const n of liveNodes()) {
-      const r = n.getClientRect({ relativeTo: stage });
+      const r = stageRect(n);
       if (r.width <= 0 || r.height <= 0) continue;
       const c = clampRectToMax(r);
       if (c.x !== r.x || c.y !== r.y) n.position({ x: n.x() + (c.x - r.x), y: n.y() + (c.y - r.y) });
@@ -113,7 +140,7 @@ export function initViewport(ctx: EditorContext): void {
     const local = { x: (pos.x - stage.x()) / stage.scaleX(), y: (pos.y - stage.y()) / stage.scaleY() };
     const rects: Rect[] = [];
     for (const n of liveNodes()) {
-      const r = n.getClientRect({ relativeTo: stage });
+      const r = stageRect(n);
       if (r.width <= 0 || r.height <= 0) continue;
       rects.push(n === node
         ? { x: r.x + (local.x - node.x()), y: r.y + (local.y - node.y()), width: r.width, height: r.height }
@@ -155,7 +182,7 @@ export function initViewport(ctx: EditorContext): void {
     // Physical limit: once the stage is capped, growth alone cannot keep the
     // node inside — clamp its borders to the MAX_CANVAS_SIZE square, and
     // convert the clamped local position back to absolute coords.
-    const r = node.getClientRect({ relativeTo: stage });
+    const r = stageRect(node);
     const retLocal = { x: (ret.x - stage.x()) / stage.scaleX(), y: (ret.y - stage.y()) / stage.scaleY() };
     const at = { x: r.x + (retLocal.x - node.x()), y: r.y + (retLocal.y - node.y()), width: r.width, height: r.height };
     const c = clampRectToMax(at);
@@ -249,7 +276,17 @@ export function initViewport(ctx: EditorContext): void {
    *  the live-element bounding box, anchor excluded — not the whole stage. */
   function exportDataUrl(crop?: Rect): string {
     const { width, height } = coordSize();
-    const region = crop ?? { x: 0, y: 0, width, height };
+    // Snap the crop outward to whole pixels, clamped to the stage: a
+    // fractional origin/size (sub-pixel drags, zoomed stage) makes Konva
+    // truncate the canvas width/height and shave the last row/column.
+    const raw = crop ?? { x: 0, y: 0, width, height };
+    const x = Math.max(0, Math.floor(raw.x));
+    const y = Math.max(0, Math.floor(raw.y));
+    const region: Rect = {
+      x, y,
+      width: Math.max(1, Math.min(width, Math.ceil(raw.x + raw.width)) - x),
+      height: Math.max(1, Math.min(height, Math.ceil(raw.y + raw.height)) - y),
+    };
     const scale = stage.scaleX();
     const pos = { x: stage.x(), y: stage.y() };
     stage.scale({ x: 1, y: 1 });
@@ -262,7 +299,7 @@ export function initViewport(ctx: EditorContext): void {
     layer.batchDraw();
     const eraseRects = layer.children
       .filter((n: Konva.Node) => n !== tr && kindOf(n) === 'erase')
-      .map((n: Konva.Node) => n.getClientRect({ relativeTo: stage }));
+      .map((n: Konva.Node) => stageRect(n));
     if (eraseRects.length === 0) return dataUrl;
     const img = new Image();
     img.src = dataUrl;
@@ -284,6 +321,7 @@ export function initViewport(ctx: EditorContext): void {
   hooks.growCanvas = growCanvas;
   hooks.liveBounds = liveBounds;
   hooks.liveBoundsFor = liveBoundsFor;
+  hooks.stageRect = stageRect;
   hooks.boundDrag = boundDrag;
   hooks.ensureStageContains = ensureStageContains;
   hooks.coordSize = coordSize;

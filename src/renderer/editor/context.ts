@@ -61,6 +61,8 @@ export interface Hooks {
   growCanvas(): void;
   liveBounds(): Rect | null;
   liveBoundsFor(nodes: Konva.Node[]): Rect | null;
+  /** A node's rect in stage coords (arrows: true shaft+head bounds). */
+  stageRect(n: Konva.Node): Rect;
   boundDrag(node: Konva.Node, pos: { x: number; y: number }): { x: number; y: number };
   ensureStageContains(p: { x: number; y: number }, shift: boolean): { x: number; y: number };
   coordSize(): { width: number; height: number };

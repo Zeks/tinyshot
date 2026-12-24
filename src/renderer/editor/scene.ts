@@ -46,7 +46,9 @@ export function initScene(ctx: EditorContext): void {
 
   function serializeNodes(nodes: Konva.Node[]): Serialized[] {
     return nodes.map((n) => {
-      const r = n.getClientRect({ relativeTo: stage });
+      // Arrows: Konva's rect misses the head in X, and a vertical arrow's
+      // width would serialize as 0 (stroke only) and be dropped on reload.
+      const r = hooks.stageRect(n);
       // Ellipse x/y are its centre, but rebuild expects the top-left; and
       // client-rect sizes already include the node scale (reapplied by
       // rebuild) and the stroke (half a strokeWidth on every side).
