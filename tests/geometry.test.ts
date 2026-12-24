@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { MAX_CANVAS_SIZE, centeredPosition, clampRectToMax, initialStageSize, normalizeRect, symmetricGrowth, textFontSize, unionBounds, unzoomPoint, zoomPoint } from '../src/shared/geometry';
+import { MAX_CANVAS_SIZE, MIN_CANVAS_SIZE, centeredPosition, clampRectToMax, initialStageSize, normalizeRect, symmetricGrowth, textFontSize, unionBounds, unzoomPoint, zoomPoint } from '../src/shared/geometry';
 
 describe('normalizeRect', () => {
   it('normalizes a down-right drag', () => {
@@ -39,12 +39,14 @@ describe('unzoomPoint / zoomPoint', () => {
 });
 
 describe('initialStageSize / centeredPosition', () => {
-  it('sizes the stage at 3x and centers the screenshot', () => {
-    expect(initialStageSize(400, 200)).toEqual({ width: 1200, height: 600 });
-    expect(centeredPosition(1200, 600, 400, 200)).toEqual({ x: 400, y: 200 });
+  it('sizes the stage at 1.5x, floored at MIN_CANVAS_SIZE, and centers the screenshot', () => {
+    expect(initialStageSize(400, 200)).toEqual({ width: 1500, height: 1500 });
+    expect(centeredPosition(1500, 1500, 400, 200)).toEqual({ x: 550, y: 650 });
+    expect(initialStageSize(2000, 1000)).toEqual({ width: 3000, height: 1500 });
+    expect(MIN_CANVAS_SIZE).toBe(1500);
   });
   it('caps the initial stage at MAX_CANVAS_SIZE', () => {
-    expect(initialStageSize(3000, 3000)).toEqual({ width: MAX_CANVAS_SIZE, height: MAX_CANVAS_SIZE });
+    expect(initialStageSize(5000, 5000)).toEqual({ width: MAX_CANVAS_SIZE, height: MAX_CANVAS_SIZE });
     expect(MAX_CANVAS_SIZE).toBe(6000);
   });
 });

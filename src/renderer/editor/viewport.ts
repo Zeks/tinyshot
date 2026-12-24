@@ -1,6 +1,6 @@
 ﻿import type Konva from 'konva';
 import { MAX_CANVAS_SIZE, clampRectToMax, symmetricGrowth, unionBounds, unzoomPoint, zoomPoint, type Rect } from '../shared/geometry.js';
-import { $, KonvaGlobal, type EditorContext } from './context.js';
+import { $, KonvaGlobal, type EditorContext, type ViewState } from './context.js';
 import { kindOf } from './types.js';
 
 const PAD = 20;
@@ -225,6 +225,25 @@ export function initViewport(ctx: EditorContext): void {
     wrap.scrollTo(0, 0);
   }
 
+  /** Pan + zoom as currently shown: stage scale/position and wrap scroll. */
+  function captureView(): ViewState {
+    return { scale: stage.scaleX(), x: stage.x(), y: stage.y(), scrollLeft: wrap.scrollLeft, scrollTop: wrap.scrollTop };
+  }
+  function restoreView(view: ViewState): void {
+    applyZoom(view.scale, view.x, view.y);
+    wrap.scrollTo(view.scrollLeft, view.scrollTop);
+  }
+  /** Scroll the wrap so the stage center (the anchor) sits in the middle of
+   *  the visible viewport, at whatever zoom is currently applied. */
+  function centerInViewport(): void {
+    const rc = (holder.firstElementChild as HTMLElement).getBoundingClientRect();
+    const wr = wrap.getBoundingClientRect();
+    const cx = rc.left + stage.x() + center.x() * stage.scaleX();
+    const cy = rc.top + stage.y() + center.y() * stage.scaleY();
+    wrap.scrollLeft += cx - (wr.left + wrap.clientWidth / 2);
+    wrap.scrollTop += cy - (wr.top + wrap.clientHeight / 2);
+  }
+
   /** Export at native scale: undo any Ctrl-wheel zoom, then restore it.
    *  With `crop` (Ctrl+C / save), export only that rect of stage coords —
    *  the live-element bounding box, anchor excluded — not the whole stage. */
@@ -272,6 +291,9 @@ export function initViewport(ctx: EditorContext): void {
   hooks.applyZoom = applyZoom;
   hooks.fitZoom = fitZoom;
   hooks.actualSize = actualSize;
+  hooks.captureView = captureView;
+  hooks.restoreView = restoreView;
+  hooks.centerInViewport = centerInViewport;
   hooks.exportDataUrl = exportDataUrl;
 
   // Ctrl-wheel zooms the stage around the cursor (clamped 25%-400%).

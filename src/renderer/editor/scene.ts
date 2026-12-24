@@ -122,15 +122,14 @@ export function initScene(ctx: EditorContext): void {
     layer.add(node as Konva.Shape);
     tr.moveToTop();
     if (s.kind === 'base') {
-      // Reopen the screenshot centered in a 3x stage, as loadBaseImage does,
-      // so fitCanvas below does not grow the leftover 800x600 stage and
+      // Reopen the screenshot centered in a 1.5x (clamped 1500–6000) stage, as loadBaseImage does,
+      // so restore's fitCanvas does not grow the leftover 800x600 stage and
       // shift every restored node by the overflow.
       const size = initialStageSize(s.width * (s.scaleX || 1), s.height * (s.scaleY || 1));
       hooks.setStageSize(size.width, size.height);
       center.position({ x: size.width / 2, y: size.height / 2 });
     }
     layer.batchDraw();
-    hooks.fitCanvas();
     return node;
   }
 
@@ -144,6 +143,10 @@ export function initScene(ctx: EditorContext): void {
       await rebuild(s, isStale);
       if (isStale()) return; // rebuild's async load landed after a newer open
     }
+    // Fit once, with every node placed: fitting per node lets the base alone
+    // grow/shift the stage, then the next node lands at its unshifted
+    // serialized position and the relative positions are lost.
+    hooks.fitCanvas();
     layer.batchDraw();
   }
 

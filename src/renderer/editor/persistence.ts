@@ -67,8 +67,8 @@ export function initPersistence(ctx: EditorContext): void {
     if (isStale()) return;
     state.baseImage = img;
     // The screenshot is just another element: draw it centered on the
-    // invisible anchor in a stage at least 3x its size, so dragging it
-    // left/up grows the canvas exactly like dragging a rectangle.
+    // invisible anchor in a stage 1.5x its size (clamped 1500–6000), so
+    // dragging it left/up grows the canvas exactly like dragging a rectangle.
     const size = initialStageSize(img.naturalWidth, img.naturalHeight);
     hooks.applyZoom(1, 0, 0);
     hooks.setStageSize(size.width, size.height);
@@ -83,10 +83,19 @@ export function initPersistence(ctx: EditorContext): void {
     layer.add(node as Konva.Shape);
     tr.moveToTop();
     hooks.fitCanvas();
+    hooks.centerInViewport();
   }
 
   function markActive(file: string): void {
     flowEl.querySelectorAll<HTMLImageElement>('img').forEach((img) => img.classList.toggle('active', img.title === file));
+  }
+
+  /** On open: a remembered view wins; a first open centres in the viewport
+   *  (loadBaseImage already centred the fresh-load paths). */
+  function applyOpenView(file: string): void {
+    const view = state.viewByFile.get(file);
+    if (view) hooks.restoreView(view);
+    else hooks.centerInViewport();
   }
 
   async function openFile(file: string, viaBrowser = false): Promise<void> {
@@ -95,7 +104,10 @@ export function initPersistence(ctx: EditorContext): void {
     const isStale = (): boolean => gen !== state.openGeneration;
     undoStack.clear();
     refreshUndoButtons();
-    if (state.currentFile) state.stateByFile.set(state.currentFile, hooks.serialize());
+    if (state.currentFile) {
+      state.stateByFile.set(state.currentFile, hooks.serialize());
+      state.viewByFile.set(state.currentFile, hooks.captureView());
+    }
     state.currentFile = file;
     document.title = `TinyShot Editor — ${file.split(/[\\/]/).pop() ?? file}`;
     markActive(file);
@@ -104,6 +116,7 @@ export function initPersistence(ctx: EditorContext): void {
     const saved = state.stateByFile.get(file);
     if (saved) {
       await hooks.restore(saved, isStale);
+      if (!isStale()) applyOpenView(file);
       return;
     }
     // Durable scene first: rebuilds separate, interactable nodes on relaunch.
@@ -119,11 +132,13 @@ export function initPersistence(ctx: EditorContext): void {
         notice.textContent = `Canvas written by TinyShot ${parsed.writtenVersion} is not compatible with ${state.appVersion}. The original screenshot was opened; the old canvas was preserved as *_canvas.${parsed.writtenVersion}.json / .png.`;
         notice.hidden = false;
         await loadBaseImage(await window.tinyshot.readOriginal(file), isStale, file);
+        if (!isStale()) applyOpenView(file);
         return;
       }
       if (parsed.status === 'ok' && parsed.items.length) {
         state.stateByFile.set(file, parsed.items);
         await hooks.restore(parsed.items, isStale);
+        if (!isStale()) applyOpenView(file);
         return;
       }
       // corrupt / empty: fall through to the flattened canvas
@@ -131,6 +146,7 @@ export function initPersistence(ctx: EditorContext): void {
     if (isStale()) return;
     // Edited canvas if one exists, else the pristine original (ref-able).
     await loadBaseImage(await window.tinyshot.loadBase(file), isStale, (await window.tinyshot.hasCanvas(file)) ? undefined : file);
+    if (!isStale()) applyOpenView(file);
   }
 
   /** Stash the current canvas, drop the canvas file, and show the original. */
@@ -165,6 +181,7 @@ export function initPersistence(ctx: EditorContext): void {
   async function deleteToScrap(file: string): Promise<void> {
     await window.tinyshot.scrap(file);
     state.stateByFile.delete(file);
+    state.viewByFile.delete(file);
     if (file === state.currentFile) {
       const remaining = await window.tinyshot.listRecent(100);
       if (remaining.length) await openFile(remaining[0]);
@@ -260,8 +277,10 @@ export function initPersistence(ctx: EditorContext): void {
     img.style.height = `${size}px`;
     img.style.width = `${Math.round(size * 16 / 9)}px`;
     img.classList.toggle('active', file === state.currentFile);
-    img.addEventListener('click', (e) => selectFlow(file, e));
-    img.addEventListener('dblclick', () => void openFile(file));
+    img.addEventListener('click', (e) => {
+      selectFlow(file, e);
+      if (!e.ctrlKey && !e.metaKey && !e.shiftKey) void openFile(file);
+    });
     img.addEventListener('contextmenu', (e) => {
       e.preventDefault();
       if (!flowSelected.has(file)) selectFlow(file, e);

@@ -7,9 +7,21 @@ import type { ImageRef, Kind, Serialized, Tool } from './types.js';
 /** Konva ships UMD only; loaded via <script src="konva.js"> before this module. */
 export const KonvaGlobal = (window as unknown as { Konva: typeof Konva }).Konva;
 
+/** Pan + zoom as left on a file: stage scale/position plus wrap scroll
+ *  (pan is scroll, not stage.position — see viewport.ts). */
+export interface ViewState {
+  scale: number;
+  x: number;
+  y: number;
+  scrollLeft: number;
+  scrollTop: number;
+}
+
 export interface EditorState {
   tool: Tool;
   currentFile: string;
+  /** Last pan/zoom per file, restored when switching back to it in the flow. */
+  viewByFile: Map<string, ViewState>;
   /** True only while the open file arrived via `browser:open`; cleared by any other open. */
   viaBrowser: boolean;
   baseImage: HTMLImageElement | null;
@@ -56,6 +68,9 @@ export interface Hooks {
   applyZoom(scale: number, x: number, y: number): void;
   fitZoom(): void;
   actualSize(): void;
+  captureView(): ViewState;
+  restoreView(view: ViewState): void;
+  centerInViewport(): void;
   exportDataUrl(crop?: Rect): string;
   pushUndo(): void;
   undo(): Promise<void>;
@@ -123,7 +138,7 @@ export function createContext(): EditorContext {
     flowEl: document.getElementById('flow') as HTMLElement,
     state: {
       tool: 'select', currentFile: '', viaBrowser: false, baseImage: null, settings: null, appVersion: '0.1.0',
-      stateByFile: new Map(), clipboardMem: null,
+      stateByFile: new Map(), viewByFile: new Map(), clipboardMem: null,
       dragStart: null, preview: null, suppressClick: false, openGeneration: 0,
       saveQueue: Promise.resolve(), autoSaveTimer: null,
       selStart: null, selPreview: null, lastShape: 'rect',

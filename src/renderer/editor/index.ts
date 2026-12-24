@@ -98,5 +98,9 @@ window.tinyshot.onEditorInit(async (args) => {
   flowSize.value = String(state.settings.flowThumbSize);
   await hooks.openFile(args.file, args.viaBrowser);
   await hooks.refreshFlow();
+  // openFile centred before the flow strip was laid out, which shrank the
+  // wrap and drifted the centre; re-centre a first open now that it has
+  // settled (a remembered view, if any, already won in openFile).
+  if (state.currentFile && !state.viewByFile.has(state.currentFile)) hooks.centerInViewport();
 });
 

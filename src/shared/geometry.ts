@@ -40,10 +40,15 @@ export function textFontSize(height: number): number {
  *  one number to try another cap. */
 export const MAX_CANVAS_SIZE = 6000;
 
-/** Initial stage for a screenshot: at least 3x its size, screenshot centered,
- *  capped at MAX_CANVAS_SIZE. */
-export function initialStageSize(width: number, height: number, factor = 3): { width: number; height: number } {
-  return { width: Math.min(width * factor, MAX_CANVAS_SIZE), height: Math.min(height * factor, MAX_CANVAS_SIZE) };
+/** Smallest initial canvas dimension: a tiny screenshot still opens on a
+ *  roomy 1500px canvas, not one barely bigger than itself. */
+export const MIN_CANVAS_SIZE = 1500;
+
+/** Initial stage for a screenshot: 1.5x its size per dimension, clamped to
+ *  [MIN_CANVAS_SIZE, MAX_CANVAS_SIZE], screenshot centered. */
+export function initialStageSize(width: number, height: number, factor = 1.5): { width: number; height: number } {
+  const clamp = (v: number): number => Math.max(MIN_CANVAS_SIZE, Math.min(v, MAX_CANVAS_SIZE));
+  return { width: clamp(width * factor), height: clamp(height * factor) };
 }
 
 /** Position that centers a `width` x `height` item inside a stage of the given size. */
