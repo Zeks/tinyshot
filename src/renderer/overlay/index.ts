@@ -4,8 +4,70 @@ const $ = <T extends HTMLElement>(id: string): T => document.getElementById(id) 
 const dimTop = $('dim-top'), dimBottom = $('dim-bottom'), dimLeft = $('dim-left'), dimRight = $('dim-right');
 const selection = $('selection');
 const actions = $('actions');
+const snapshot = $('snapshot') as HTMLImageElement;
+const cursorImg = $('cursor-img') as HTMLImageElement;
 
 let origin = { x: 0, y: 0 };
+let withCursor = true;
+let frozenCursor: { x: number; y: number } | null = null;
+let cursorPng: string | null = null;
+let cursorMono = false;
+let cursorHotspot = { x: 0, y: 0 };
+let cursorSize = { width: 32, height: 32 };
+let cursorScaleFactor = 1;
+let scaleFactor = 1;
+
+/**
+ * Draw the standard arrow at device px (x, y), hotspot at (0, 0).
+ * Polygon traced from the real 32px aero_arrow.cur glyph: it occupies only
+ * 12x19 of the 32px bitmap, so `size` is the bitmap size (32 * scaleFactor),
+ * not the glyph height.
+ */
+function drawCursor(ctx: CanvasRenderingContext2D, x: number, y: number, size: number): void {
+  const s = size / 32;
+  ctx.beginPath();
+  ctx.moveTo(x, y);
+  ctx.lineTo(x + 12 * s, y + 12 * s);
+  ctx.lineTo(x + 12 * s, y + 13 * s);
+  ctx.lineTo(x + 4 * s, y + 14 * s);
+  ctx.lineTo(x + 5 * s, y + 16 * s);
+  ctx.lineTo(x + 8 * s, y + 19 * s);
+  ctx.lineTo(x + 10 * s, y + 18 * s);
+  ctx.lineTo(x + 7 * s, y + 13 * s);
+  ctx.lineTo(x, y + 13 * s);
+  ctx.closePath();
+  ctx.fillStyle = '#fff';
+  ctx.fill();
+  ctx.strokeStyle = '#000';
+  ctx.lineWidth = Math.max(1, s);
+  ctx.stroke();
+}
+
+/** Place the recorded cursor as its own <img> over the snapshot: no full-display re-encode. */
+function placeCursor(): void {
+  if (!frozenCursor) { cursorImg.hidden = true; return; }
+  const hx = frozenCursor.x * scaleFactor;
+  const hy = frozenCursor.y * scaleFactor;
+  const ratio = scaleFactor / cursorScaleFactor;
+  if (cursorPng) {
+    cursorImg.src = cursorPng;
+    // Monochrome cursors XOR against the background (black I on white, white on black).
+    cursorImg.style.mixBlendMode = cursorMono ? 'difference' : 'normal';
+  } else {
+    // Polygon fallback: rasterize the arrow once onto a tiny canvas.
+    const canvas = document.createElement('canvas');
+    canvas.width = 32 * scaleFactor;
+    canvas.height = 32 * scaleFactor;
+    drawCursor(canvas.getContext('2d')!, 0, 0, 32 * scaleFactor);
+    cursorImg.src = canvas.toDataURL('image/png');
+    cursorImg.style.mixBlendMode = 'normal';
+  }
+  cursorImg.style.left = `${hx - cursorHotspot.x * ratio}px`;
+  cursorImg.style.top = `${hy - cursorHotspot.y * ratio}px`;
+  cursorImg.style.width = `${cursorSize.width * ratio}px`;
+  cursorImg.style.height = `${cursorSize.height * ratio}px`;
+  cursorImg.hidden = !withCursor;
+}
 let start: { x: number; y: number } | null = null;
 let current: Rect | null = null;
 let resumeAnchor: { x: number; y: number } | null = null;
@@ -37,8 +99,8 @@ function paint(): void {
   }
   // Control block opens right next to the cursor (where the drag was lifted).
   const ax = actionsAnchor
-    ? Math.max(0, Math.min(actionsAnchor.x + 12, w - 130))
-    : Math.min(x + width + 8, w - 130);
+    ? Math.max(0, Math.min(actionsAnchor.x + 12, w - 170))
+    : Math.min(x + width + 8, w - 170);
   const ay = actionsAnchor
     ? Math.max(0, Math.min(actionsAnchor.y - 18, h - 48))
     : Math.min(y, h - 48);
@@ -102,9 +164,15 @@ window.addEventListener('mouseup', (e) => {
 });
 window.tinyshot.onOverlayMouse((msg) => handleMouse(msg.type, msg.x, msg.y, false));
 
+$('btn-cursor').addEventListener('click', () => {
+  withCursor = !withCursor;
+  $('btn-cursor').setAttribute('aria-pressed', String(withCursor));
+  cursorImg.hidden = !withCursor;
+  window.tinyshot.setCursorPref(withCursor);
+});
 $('btn-ok').addEventListener('click', () => {
   if (current && current.width >= 2 && current.height >= 2) {
-    void window.tinyshot.capture({ rect: { ...current, x: current.x + origin.x, y: current.y + origin.y }, origin: { x: 0, y: 0 } });
+    void window.tinyshot.capture({ rect: { ...current, x: current.x + origin.x, y: current.y + origin.y }, origin: { x: 0, y: 0 }, withCursor });
   }
 });
 $('btn-redrag').addEventListener('click', () => {
@@ -121,6 +189,17 @@ window.addEventListener('keydown', (e) => {
 window.tinyshot.onOverlayInit((args) => {
   origin = args.origin;
   (window as unknown as { __origin: { x: number; y: number } }).__origin = origin;
+  if (args.dataUrl) snapshot.src = args.dataUrl;
+  frozenCursor = args.cursor;
+  cursorPng = args.cursorPng ?? null;
+  cursorMono = Boolean(args.cursorMono);
+  cursorHotspot = args.cursorHotspot;
+  cursorSize = args.cursorSize;
+  cursorScaleFactor = args.cursorScaleFactor || 1;
+  scaleFactor = args.scaleFactor || 1;
+  withCursor = args.withCursor;
+  $('btn-cursor').setAttribute('aria-pressed', String(withCursor));
+  placeCursor();
   paint();
 });
 paint();
