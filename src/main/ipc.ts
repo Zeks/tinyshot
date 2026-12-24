@@ -5,7 +5,7 @@ import path from 'node:path';
 import { buildTree, listPngs, type BrowserTreeNode } from './browser';
 import type { Rect } from '../shared/geometry';
 import { CANVAS_FORMAT, parseSemVer } from '../shared/canvasFormat';
-import { buildUploadPath, canvasPathFor, preservedCanvasPathFor, preservedScenePathFor, refCandidates, scenePathFor, scrapPathFor, tempPathFor } from '../shared/naming';
+import { buildUploadPath, canvasPathFor, isScrapPath, preservedCanvasPathFor, preservedScenePathFor, refCandidates, scenePathFor, scrapPathFor, tempPathFor, unscrapPath } from '../shared/naming';
 import type { Settings } from '../shared/settings';
 import { extractChunk, injectChunk, pngDimensions } from './pngChunk';
 import { captureAndSave, clearSnapshots, listRecent } from './capture';
@@ -263,6 +263,26 @@ function registerBrowserIpc(state: AppState, deps: IpcDeps): void {
   });
   ipcMain.handle('browser:copyPath', (_e, file: string) => {
     if (typeof file === 'string' && fs.existsSync(file)) clipboard.writeText(file);
+  });
+  // Permanent delete of an already-scrapped file + its scrapped canvas/scene
+  // (including dedup `-N` variants). Refuses live files and paths outside root.
+  ipcMain.handle('browser:deletePermanently', (_e, file: string) => {
+    if (typeof file !== 'string' || !isScrapPath(file) || !fs.existsSync(file)) return;
+    const root = path.resolve(state.settings.targetFolder);
+    const target = path.resolve(file);
+    if (target !== root && !target.startsWith(root + path.sep)) return;
+    const rmVariants = (dest: string): void => {
+      fs.rmSync(dest, { force: true });
+      const m = dest.match(/^(.*)\.(png|json)$/i);
+      if (!m) return;
+      for (let n = 1; fs.existsSync(`${m[1]}-${n}.${m[2]}`); n++) fs.rmSync(`${m[1]}-${n}.${m[2]}`, { force: true });
+    };
+    // Dedup renames `<stem>-N.png` share the original stem's canvas/scene.
+    const liveBase = unscrapPath(file).replace(/(-\d+)(\.png)$/i, '$2');
+    fs.rmSync(file, { force: true });
+    rmVariants(scrapPathFor(liveBase, 'canvas'));
+    rmVariants(scrapPathFor(liveBase, 'scene'));
+    fs.rmSync(tempPathFor(liveBase), { force: true });
   });
 }
 

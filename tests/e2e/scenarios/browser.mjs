@@ -8,6 +8,9 @@ export default async function () {
   await ed.evalJs("window.tinyshot.openBrowserWindow(); 'opened'");
   await wait(1500);
   const br = await connect(await waitForPage('browser'));
+  // Deleting a scrapped leftover pops a native confirm that blocks CDP;
+  // default to OK (1d re-stubs it per case).
+  await br.evalJs("window.confirm = () => true; 'confirm-stubbed'");
   await wait(1500);
   const treeText = await br.evalJs("document.getElementById('tree').innerText");
   assert.ok(treeText.includes('screenshots'), 'tree must show screenshots');
@@ -33,7 +36,7 @@ export default async function () {
   await br.evalJs("document.querySelector('#grid .cell')?.dispatchEvent(new MouseEvent('contextmenu', { clientX: 100, clientY: 100, bubbles: true, cancelable: true })); 'menu'");
   await wait(300);
   const menuText = await br.evalJs("document.querySelector('.ctxMenu')?.innerText ?? ''");
-  assert.ok(menuText.includes('Open') && menuText.includes('Copy') && menuText.includes('Scrap'), `context menu missing items: ${menuText}`);
+  assert.ok(menuText.includes('Open') && menuText.includes('Copy') && (menuText.includes('Scrap') || menuText.includes('Delete permanently')), `context menu missing items: ${menuText}`);
   // Enter opens the right-clicked selection.
   await br.evalJs("document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', bubbles: true })); 'enter'");
   await wait(1500);
@@ -48,6 +51,28 @@ export default async function () {
   await wait(1200);
   assert.ok((await br.evalJs("document.querySelectorAll('#tree .treeRow').length")) >= 3, 'tree must stay expanded after delete');
   assert.ok((await br.evalJs("document.getElementById('tree').innerText")).includes(stem.slice(0, 8)), 'date folder must stay visible after delete');
+  assert.ok((await br.evalJs("document.getElementById('tree').innerText")).includes('Everything (incl. scrap)'), 'root must admit it includes scrap');
+  // 1d. The scrapped copy now shows a trash-can badge; plain Del needs a
+  //     confirmation (cancelled here), confirmed Del removes it for good.
+  const scrappedFile = await br.evalJs("document.querySelector('.cell.scrapped')?.dataset.file ?? ''");
+  assert.ok(scrappedFile.includes('scrap'), `scrapped copy must remain in the grid, got ${scrappedFile}`);
+  assert.ok(await br.evalJs("!!document.querySelector('.cell.scrapped .scrapBadge')"), 'scrapped thumbnail must show a trash-can badge');
+  const pressDelete = (confirm, shift) => br.evalJs(`window.confirm = () => ${confirm}; document.querySelector('.cell.scrapped')?.dispatchEvent(new MouseEvent('click', { bubbles: true })); 'sel'`).then(async () => {
+    await wait(300);
+    await br.evalJs(`document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Delete', code: 'Delete', shiftKey: ${shift}, bubbles: true })); 'del'`);
+    await wait(1200);
+  });
+  await pressDelete(false, false);
+  assert.ok(await br.evalJs(`[...document.querySelectorAll('#grid .cell')].some(c => c.dataset.file === ${JSON.stringify(scrappedFile)})`), 'cancelled confirmation must keep the scrapped file');
+  await pressDelete(true, false);
+  assert.ok(!(await br.evalJs(`[...document.querySelectorAll('#grid .cell')].some(c => c.dataset.file === ${JSON.stringify(scrappedFile)})`)), 'confirmed Delete must remove the scrapped file permanently');
+  // Shift+Del on a scrapped file skips the confirmation entirely.
+  await br.evalJs("document.querySelector('#grid .cell')?.dispatchEvent(new MouseEvent('click', { bubbles: true })); 'sel'"); await wait(300);
+  await br.evalJs("document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Delete', code: 'Delete', bubbles: true })); 'del'"); await wait(1200);
+  const scrapped2 = await br.evalJs("document.querySelector('.cell.scrapped')?.dataset.file ?? ''");
+  assert.ok(scrapped2.includes('scrap'), 'second delete must leave a scrapped copy');
+  await pressDelete(false, true);
+  assert.ok(!(await br.evalJs(`[...document.querySelectorAll('#grid .cell')].some(c => c.dataset.file === ${JSON.stringify(scrapped2)})`)), 'Shift+Del must remove the scrapped file without confirmation');
   // 2. Double-click a thumbnail opens its canvas in the editor.
   const file = await br.evalJs("document.querySelector('#grid .cell')?.dataset.file ?? ''");
   await br.evalJs("document.querySelector('#grid .cell')?.dispatchEvent(new MouseEvent('dblclick', { bubbles: true })); 'dbl'");

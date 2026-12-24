@@ -68,7 +68,7 @@ async function loadTree(): Promise<void> {
   const root = document.createElement('div');
   root.className = 'treeRow';
   root.dataset.path = '';
-  root.innerHTML = '<span class="twisty">▾</span><span>All screenshots</span>';
+  root.innerHTML = '<span class="twisty">▾</span><span>Everything (incl. scrap)</span>';
   root.addEventListener('click', () => selectDir(null));
   treeEl.appendChild(root);
   renderTree(nodes, treeEl, 0);
@@ -81,7 +81,7 @@ async function loadTree(): Promise<void> {
 
 function selectDir(node: TreeNode | null): void {
   selectedDir = node?.path ?? null;
-  gridTitle.textContent = node ? node.name : 'All screenshots';
+  gridTitle.textContent = node ? node.name : 'Everything (incl. scrap)';
   treeEl.querySelectorAll('.treeRow').forEach((r) => r.classList.remove('selected'));
   const row = node ? treeEl.querySelector(`.treeRow[data-path="${CSS.escape(node.path)}"]`) : treeEl.firstElementChild;
   row?.classList.add('selected');
@@ -157,6 +157,14 @@ function appendBatch(): void {
     const cell = document.createElement('div');
     cell.className = 'cell';
     cell.dataset.file = file;
+    if (isScrapPath(file)) {
+      cell.classList.add('scrapped');
+      const badge = document.createElement('span');
+      badge.className = 'scrapBadge';
+      badge.textContent = '🗑️';
+      badge.title = 'Already in scrapheap — deleting is permanent (Shift+Del)';
+      cell.appendChild(badge);
+    }
     const img = document.createElement('img');
     img.dataset.file = file;
     img.alt = file.split(/[\\/]/).pop() ?? '';
@@ -219,6 +227,10 @@ function clickCell(file: string, e: MouseEvent): void {
   paintSelection();
 }
 
+function isScrapPath(file: string): boolean {
+  return file.split(/[\\/]+/).includes('scrap');
+}
+
 function selectedFiles(): string[] {
   return files.filter((f) => selected.has(f));
 }
@@ -243,22 +255,29 @@ function showContextMenu(file: string, x: number, y: number): void {
   add(`Copy${targets.length > 1 ? ` (${targets.length})` : ''}  (Ctrl+C)`, () => window.tinyshot.browserCopy(targets));
   add('Reveal in Explorer', () => window.tinyshot.browserReveal(file));
   add('Copy path', () => window.tinyshot.browserCopyPath(file));
-  add(targets.length > 1 ? `Scrap ${targets.length}…` : 'Scrap…', async () => {
-    for (const f of targets) await window.tinyshot.scrap(f);
-    selected.clear();
-    anchorFile = null;
-    await loadTree();
-    await loadGrid();
-  }, true);
+  const scrapped = targets.filter(isScrapPath);
+  add(scrapped.length ? (targets.length > 1 ? `Delete permanently ${targets.length}…` : 'Delete permanently…')
+    : (targets.length > 1 ? `Scrap ${targets.length}…` : 'Scrap…'),
+    () => deleteSelected(false), true);
   document.body.appendChild(menu);
   ctxMenu = menu;
 }
 document.addEventListener('click', closeCtxMenu);
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeCtxMenu(); });
 
-async function scrapSelected(): Promise<void> {
+/** Live files go to the scrapheap; already-scrapped ones are deleted
+ *  permanently — Shift+Del skips the confirmation, anything else asks. */
+async function deleteSelected(shift: boolean): Promise<void> {
   const targets = selectedFiles();
-  for (const f of targets) await window.tinyshot.scrap(f);
+  if (!targets.length) return;
+  const scrapped = targets.filter(isScrapPath);
+  const live = targets.filter((f) => !isScrapPath(f));
+  if (scrapped.length && !shift) {
+    const msg = `${scrapped.length} selected screenshot${scrapped.length > 1 ? 's are' : ' is'} already in the scrapheap.\nDelete ${scrapped.length > 1 ? 'them' : 'it'} permanently?${live.length ? `\n\n${live.length} other selected screenshot${live.length > 1 ? 's will' : ' will'} be moved to the scrapheap.` : ''}`;
+    if (!window.confirm(msg)) return;
+  }
+  for (const f of live) await window.tinyshot.scrap(f);
+  for (const f of scrapped) await window.tinyshot.browserDeletePermanently(f);
   selected.clear();
   anchorFile = null;
   await loadTree();
@@ -296,7 +315,7 @@ window.addEventListener('keydown', (e) => {
     void window.tinyshot.browserOpen(selectedFiles()[0]);
   } else if ((e.key === 'Delete' || e.key === 'Backspace') && selected.size) {
     e.preventDefault();
-    void scrapSelected();
+    void deleteSelected(e.shiftKey);
   }
 });
 

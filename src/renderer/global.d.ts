@@ -38,6 +38,7 @@ export interface TinyshotApi {
   browserCopy(files: string[]): Promise<void>;
   browserReveal(file: string): Promise<void>;
   browserCopyPath(file: string): Promise<void>;
+  browserDeletePermanently(file: string): Promise<void>;
   copyFiles(files: string[]): Promise<void>;
   onOverlayInit(cb: (args: { origin: { x: number; y: number }; dataUrl: string | null; cursor: { x: number; y: number } | null; cursorPng: string | null; cursorHotspot: { x: number; y: number }; cursorSize: { width: number; height: number }; cursorScaleFactor: number; cursorType: string; cursorMono: boolean; scaleFactor: number; withCursor: boolean }) => void): void;
   overlayMouse(type: string, x: number, y: number): void;
