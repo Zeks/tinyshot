@@ -10,6 +10,8 @@ export const KonvaGlobal = (window as unknown as { Konva: typeof Konva }).Konva;
 export interface EditorState {
   tool: Tool;
   currentFile: string;
+  /** True only while the open file arrived via `browser:open`; cleared by any other open. */
+  viaBrowser: boolean;
   baseImage: HTMLImageElement | null;
   settings: Settings | null;
   /** Running app semver, fetched at init; stamped into every canvas written. */
@@ -58,7 +60,7 @@ export interface Hooks {
   saveCurrent(): Promise<void>;
   saveAs(): Promise<void>;
   loadBaseImage(dataUrl: string, isStale?: () => boolean, refFile?: string): Promise<void>;
-  openFile(file: string): Promise<void>;
+  openFile(file: string, viaBrowser?: boolean): Promise<void>;
   revertToOriginal(file: string): Promise<void>;
   restoreStashed(file: string): Promise<void>;
   deleteToScrap(file: string): Promise<void>;
@@ -103,7 +105,7 @@ export function createContext(): EditorContext {
     wrap: document.getElementById('canvasWrap') as HTMLElement,
     flowEl: document.getElementById('flow') as HTMLElement,
     state: {
-      tool: 'select', currentFile: '', baseImage: null, settings: null, appVersion: '0.1.0',
+      tool: 'select', currentFile: '', viaBrowser: false, baseImage: null, settings: null, appVersion: '0.1.0',
       stateByFile: new Map(), clipboardMem: null,
       dragStart: null, preview: null, suppressClick: false, openGeneration: 0,
       saveQueue: Promise.resolve(), autoSaveTimer: null,

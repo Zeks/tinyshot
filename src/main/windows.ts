@@ -129,7 +129,7 @@ export async function showOverlay(state: AppState): Promise<void> {
   }
 }
 
-export function openEditor(state: AppState, file: string, displayId?: number): void {
+export function openEditor(state: AppState, file: string, displayId?: number, viaBrowser = false): void {
   state.currentEditorFile = file;
   const width = 1100;
   const height = 800;
@@ -141,7 +141,7 @@ export function openEditor(state: AppState, file: string, displayId?: number): v
     state.editorWin.setBounds({ x, y, width, height });
     state.editorWin.show();
     state.editorWin.focus();
-    state.editorWin.webContents.send('editor:init', { file });
+    state.editorWin.webContents.send('editor:init', { file, viaBrowser });
     return;
   }
   state.editorWin = new BrowserWindow({
@@ -166,5 +166,5 @@ export function openEditor(state: AppState, file: string, displayId?: number): v
     setTimeout(finish, 3000);
     state.editorWin?.webContents.send('editor:flush');
   });
-  void state.editorWin.loadFile(renderer('editor')).then(() => state.editorWin?.webContents.send('editor:init', { file }));
+  void state.editorWin.loadFile(renderer('editor')).then(() => state.editorWin?.webContents.send('editor:init', { file, viaBrowser }));
 }

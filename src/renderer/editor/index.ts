@@ -96,7 +96,7 @@ window.tinyshot.onEditorInit(async (args) => {
   state.appVersion = await window.tinyshot.appVersion().catch(() => '0.1.0');
   state.settings = await window.tinyshot.getSettings();
   flowSize.value = String(state.settings.flowThumbSize);
-  await hooks.openFile(args.file);
+  await hooks.openFile(args.file, args.viaBrowser);
   await hooks.refreshFlow();
 });
 

@@ -242,11 +242,13 @@ the first selection plus a draw-instruction payload of all selections as
 
 ## Q27 — Browser-opened screenshots join the flow only when edited
 
-**Decision:** The flow (`editor:listRecent`) sorts by freshness =
-max(original, `_canvas.png`, scene JSON) mtime. Opening a screenshot from
-the browser changes nothing (its original mtime is untouched); the first
-edit writes the canvas files, lifting it to the front — `saveCurrent`
-promotes it live in the strip, and the ordering survives relaunch.
+**Decision:** Only browser arrivals promote, and only on first *edit*
+(`scheduleAutoSave`, before the 500ms autosave debounce), via a
+`viaBrowser` flag threaded `browser:open` → `editor:init` → `openFile`;
+flow/capture/tray opens clear it. The flow (`editor:listRecent`) sorts by
+freshness = max(original, `_canvas.png`, scene JSON) mtime, so the
+pending autosave keeps the promoted file at the front on the next
+refresh / relaunch. Merely opening a browser file never reorders.
 
 ## Q23 — Work on feature branches; ask before merging
 

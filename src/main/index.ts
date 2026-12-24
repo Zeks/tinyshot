@@ -21,7 +21,7 @@ app.whenReady().then(() => {
   // Reverted-canvas stashes only live until relaunch.
   fs.rmSync(tempRoot(state.settings.targetFolder), { recursive: true, force: true });
   registerIpc(state, {
-    openEditor: (file, displayId) => openEditor(state, file, displayId),
+    openEditor: (file, displayId, viaBrowser) => openEditor(state, file, displayId, viaBrowser),
     showOverlay: () => showOverlay(state),
     openBrowser: (s) => openBrowser(s),
   });

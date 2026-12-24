@@ -12,7 +12,7 @@ import { captureAndSave, clearSnapshots, listRecent } from './capture';
 import { registerHotkey, saveSettings, writeAtomic, type AppState } from './state';
 
 export interface IpcDeps {
-  openEditor: (file: string, displayId?: number) => void;
+  openEditor: (file: string, displayId?: number, viaBrowser?: boolean) => void;
   showOverlay: () => void;
   openBrowser: (state: AppState) => void;
 }
@@ -252,7 +252,7 @@ function registerBrowserIpc(state: AppState, deps: IpcDeps): void {
     return dataUrl;
   });
   ipcMain.handle('browser:open', (_e, file: string) => {
-    if (typeof file === 'string' && fs.existsSync(file)) deps.openEditor(file);
+    if (typeof file === 'string' && fs.existsSync(file)) deps.openEditor(file, undefined, true);
   });
   // Ctrl+C in the browser: flattened pixels of the first selection (for
   // external apps) plus a draw-instruction payload of every selection as

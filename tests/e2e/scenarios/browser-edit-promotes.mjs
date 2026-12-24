@@ -35,11 +35,26 @@ export default async function () {
   const frontBefore = await ed.evalJs("document.querySelector('#flow img')?.title ?? ''");
   assert.ok(frontBefore.endsWith(stemB), `unedited browser-open must stay behind the freshest, got ${frontBefore}`);
 
-  // Editing (autosave writes the _canvas files) installs it at the front.
+  // First edit installs it at the front immediately — before the 500ms
+  // autosave debounce fires, so this cannot be a save-side effect.
   await stageDrag(ed)('KeyR', 50, 50, 150, 110);
+  await wait(200);
+  const frontEarly = await ed.evalJs("document.querySelector('#flow img')?.title ?? ''");
+  assert.ok(frontEarly.endsWith(stemA), `first edit must front the flow before autosave, got ${frontEarly}`);
   await wait(1500);
-  const frontAfter = await ed.evalJs("document.querySelector('#flow img')?.title ?? ''");
-  assert.ok(frontAfter.endsWith(stemA), `edited capture must become freshest in the flow, got ${frontAfter}`);
+  assert.ok((await ed.evalJs("document.querySelector('#flow img')?.title ?? ''")).endsWith(stemA), 'front must survive the autosave');
+
+  // Specificity: opening the same older file from the FLOW and editing it
+  // must NOT reorder — only browser arrivals promote on edit.
+  const other = await ed.evalJs("(() => { const img = [...document.querySelectorAll('#flow img')].find(i => !i.title.endsWith(document.title.split(' — ').pop())); if (!img) return ''; img.dispatchEvent(new MouseEvent('dblclick', { bubbles: true })); return img.title; })()");
+  assert.ok(other.endsWith(stemB), `flow must offer the other capture, got ${other}`);
+  await wait(1500);
+  assert.equal(await ed.evalJs("document.title.split(' — ').pop()"), stemB, 'flow double-click must open it');
+  await stageDrag(ed)('KeyR', 50, 50, 150, 110);
+  await wait(200);
+  assert.ok((await ed.evalJs("document.querySelector('#flow img')?.title ?? ''")).endsWith(stemA), 'editing a flow-opened file must not reorder the flow');
+  await wait(1500);
+  assert.ok((await ed.evalJs("document.querySelector('#flow img')?.title ?? ''")).endsWith(stemA), 'flow-opened edit must stay put after autosave');
   ed.ws.close();
   edB.ws.close();
   br.ws.close();
