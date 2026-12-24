@@ -71,6 +71,12 @@ describe('encodeCanvas / parseCanvas round-trip', () => {
     expect(JSON.parse(json)).toMatchObject({ format: 2, appVersion: '1.2.3' });
     expect(parseCanvas(json, '1.2.3')).toMatchObject({ status: 'ok', writtenVersion: '1.2.3', items });
   });
+  it('round-trips the stage size, and tolerates its absence (legacy)', () => {
+    const parsed = parseCanvas(encodeCanvas(items, '1.0.0', { stage: { width: 2532.89, height: 1500 } }), '1.0.0');
+    expect({ stageWidth: parsed.stageWidth, stageHeight: parsed.stageHeight }).toEqual({ stageWidth: 2532.89, stageHeight: 1500 });
+    expect(parseCanvas(encodeCanvas(items, '1.0.0'), '1.0.0').stageWidth).toBeUndefined();
+    expect(parseCanvas('{"format":2,"appVersion":"1.0.0","stage":{"width":-5,"height":1500},"items":[]}', '1.0.0').stageWidth).toBeUndefined();
+  });
   it('carries extra fields (clipboard uuid) without breaking parsing', () => {
     const parsed = parseCanvas(encodeCanvas(items, '1.0.0', { uuid: 'abc' }), '1.0.0');
     expect(parsed.status).toBe('ok');

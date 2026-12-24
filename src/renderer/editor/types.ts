@@ -14,6 +14,18 @@ export interface Serialized {
   points?: number[]; blurRadius?: number;
 }
 
+/** A whole canvas as serialized: node positions are in stage coords, so the
+ *  stage size must travel with them. Restoring nodes into a reset stage
+ *  (e.g. the initial 1500px) and re-fitting re-grows/shifts the stage by
+ *  the overflow on every round-trip, drifting the view until items leave
+ *  the viewport. 0/undefined = unknown (legacy scene): fall back to the
+ *  initial size and fit once; the next serialize captures the grown size. */
+export interface SceneSnapshot {
+  items: Serialized[];
+  stageWidth: number;
+  stageHeight: number;
+}
+
 /** `{stem, dateFolder}` for a screenshot/upload path (no node:path in the renderer). */
 export function refOf(file: string): ImageRef {
   const parts = file.split(/[\\/]+/);

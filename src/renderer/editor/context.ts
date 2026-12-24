@@ -2,7 +2,7 @@ import type Konva from 'konva';
 import type { Settings } from '../shared/settings.js';
 import type { Rect } from '../shared/geometry.js';
 import { UndoStack } from '../shared/undoStack.js';
-import type { ImageRef, Kind, Serialized, Tool } from './types.js';
+import type { ImageRef, Kind, SceneSnapshot, Serialized, Tool } from './types.js';
 
 /** Konva ships UMD only; loaded via <script src="konva.js"> before this module. */
 export const KonvaGlobal = (window as unknown as { Konva: typeof Konva }).Konva;
@@ -28,7 +28,7 @@ export interface EditorState {
   settings: Settings | null;
   /** Running app semver, fetched at init; stamped into every canvas written. */
   appVersion: string;
-  stateByFile: Map<string, Serialized[]>;
+  stateByFile: Map<string, SceneSnapshot>;
   clipboardMem: { dataUrl: string; payload?: string } | null;
   dragStart: { x: number; y: number } | null;
   preview: Konva.Node | null;
@@ -42,10 +42,10 @@ export interface EditorState {
 }
 
 export interface Hooks {
-  serialize(): Serialized[];
+  serialize(): SceneSnapshot;
   serializeNodes(nodes: Konva.Node[]): Serialized[];
-  restore(items: Serialized[], isStale?: () => boolean): Promise<void>;
-  rebuild(s: Serialized, isStale?: () => boolean): Promise<Konva.Node | null>;
+  restore(snapshot: SceneSnapshot, isStale?: () => boolean): Promise<void>;
+  rebuild(s: Serialized, isStale?: () => boolean, preserveStage?: boolean): Promise<Konva.Node | null>;
   wire(node: Konva.Node): void;
   makeNode(kind: Kind, r: Rect): Konva.Node;
   startTextEdit(r: Rect): void;
@@ -110,7 +110,7 @@ export interface EditorContext {
   wrap: HTMLElement;
   flowEl: HTMLElement;
   state: EditorState;
-  undoStack: UndoStack<Serialized[]>;
+  undoStack: UndoStack<SceneSnapshot>;
   hooks: Hooks;
 }
 
@@ -143,7 +143,7 @@ export function createContext(): EditorContext {
       saveQueue: Promise.resolve(), autoSaveTimer: null,
       selStart: null, selPreview: null, lastShape: 'rect',
     },
-    undoStack: new UndoStack<Serialized[]>(100),
+    undoStack: new UndoStack<SceneSnapshot>(100),
     hooks: {} as Hooks,
   };
 }

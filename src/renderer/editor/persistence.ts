@@ -41,15 +41,15 @@ export function initPersistence(ctx: EditorContext): void {
     // Snapshot synchronously, at call time: the layer may show another file by
     // the time the queued write runs.
     const dataUrl = hooks.exportDataUrl(hooks.liveBounds() ?? undefined);
-    const items = hooks.serialize();
-    state.stateByFile.set(file, items);
+    const snapshot = hooks.serialize();
+    state.stateByFile.set(file, snapshot);
     const run = state.saveQueue.then(async () => {
       // The base must stay the pristine original: after a save, loadBase() returns
       // the flattened _canvas.png, and restoring that as base would duplicate
       // every annotation on top of itself.
-      const base = items.find((i) => i.kind === 'base');
+      const base = snapshot.items.find((i) => i.kind === 'base');
       if (base && !base.ref) base.src = await window.tinyshot.readOriginal(file);
-      await window.tinyshot.saveEditor({ file, dataUrl, scene: encodeCanvas(items, state.appVersion) });
+      await window.tinyshot.saveEditor({ file, dataUrl, scene: encodeCanvas(snapshot.items, state.appVersion, { stage: { width: snapshot.stageWidth, height: snapshot.stageHeight } }) });
     });
     state.saveQueue = run.catch(() => {}); // a failed save must not jam the queue
     return run;
@@ -136,8 +136,8 @@ export function initPersistence(ctx: EditorContext): void {
         return;
       }
       if (parsed.status === 'ok' && parsed.items.length) {
-        state.stateByFile.set(file, parsed.items);
-        await hooks.restore(parsed.items, isStale);
+        state.stateByFile.set(file, { items: parsed.items, stageWidth: parsed.stageWidth ?? 0, stageHeight: parsed.stageHeight ?? 0 });
+        await hooks.restore(state.stateByFile.get(file)!, isStale);
         if (!isStale()) applyOpenView(file);
         return;
       }
@@ -152,7 +152,8 @@ export function initPersistence(ctx: EditorContext): void {
   /** Stash the current canvas, drop the canvas file, and show the original. */
   async function revertToOriginal(file: string): Promise<void> {
     if (file !== state.currentFile) await openFile(file);
-    await window.tinyshot.stashCanvas({ file, json: encodeCanvas(hooks.serialize(), state.appVersion) });
+    const snap = hooks.serialize();
+    await window.tinyshot.stashCanvas({ file, json: encodeCanvas(snap.items, state.appVersion, { stage: { width: snap.stageWidth, height: snap.stageHeight } }) });
     await window.tinyshot.deleteCanvas(file);
     state.stateByFile.delete(file);
     await loadBaseImage(await window.tinyshot.readOriginal(file), () => false, file);
@@ -168,9 +169,9 @@ export function initPersistence(ctx: EditorContext): void {
     if (file !== state.currentFile) await openFile(file);
     const parsed = parseCanvas(json, state.appVersion);
     if (parsed.status !== 'ok') { await window.tinyshot.clearStash(file); return; }
-    const items = parsed.items;
-    state.stateByFile.set(file, items);
-    await hooks.restore(items);
+    const snapshot = { items: parsed.items, stageWidth: parsed.stageWidth ?? 0, stageHeight: parsed.stageHeight ?? 0 };
+    state.stateByFile.set(file, snapshot);
+    await hooks.restore(snapshot);
     undoStack.clear();
     refreshUndoButtons();
     await window.tinyshot.clearStash(file);
