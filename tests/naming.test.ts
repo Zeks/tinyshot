@@ -1,6 +1,6 @@
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { buildScreenshotPath, canvasPathFor, preservedCanvasPathFor, preservedScenePathFor, refCandidates, scenePathFor, scrapPathFor, screenshotFileName, tempPathFor, tempRoot } from '../src/shared/naming';
+import { buildScreenshotPath, buildUploadPath, canvasPathFor, preservedCanvasPathFor, preservedScenePathFor, refCandidates, scenePathFor, scrapPathFor, screenshotFileName, tempPathFor, tempRoot, uploadFileName, uploadScrapPathFor } from '../src/shared/naming';
 
 describe('screenshot naming', () => {
   it('uses YYYYMMDD_hhmmss.png in 24-hour local time', () => {
@@ -23,15 +23,29 @@ describe('screenshot naming', () => {
       path.join('C:\\shots', 'canvases', '20261223', '20261223_150405_123-a1b2c3_canvas.png'),
     );
   });
-  it('resolves refs live-first, then the scrapheap', () => {
+  it('resolves refs live-first, then the scrapheap, screenshots then uploads', () => {
     expect(refCandidates('C:\\shots', '20261223_150405', '20261223')).toEqual([
       path.join('C:\\shots', 'screenshots', '20261223', '20261223_150405.png'),
       path.join('C:\\shots', 'scrap', 'screenshots', '20261223', '20261223_150405.png'),
+      path.join('C:\\shots', 'uploads', '20261223', '20261223_150405.png'),
+      path.join('C:\\shots', 'scrap', 'uploads', '20261223', '20261223_150405.png'),
     ]);
     expect(refCandidates('C:\\shots', 'old', '')).toEqual([
       path.join('C:\\shots', 'screenshots', 'old.png'),
       path.join('C:\\shots', 'scrap', 'screenshots', 'old.png'),
+      path.join('C:\\shots', 'uploads', 'old.png'),
+      path.join('C:\\shots', 'scrap', 'uploads', 'old.png'),
     ]);
+  });
+  it('places external pastes in uploads/YYYYMMDD/ with an upload_ prefix', () => {
+    const d = new Date(2026, 11, 23, 15, 4, 5, 123);
+    expect(uploadFileName(d, '123-a1b2c3')).toBe('upload_20261223_150405_123-a1b2c3.png');
+    expect(buildUploadPath('C:\\shots', d, '123-a1b2c3')).toBe(
+      path.join('C:\\shots', 'uploads', '20261223', 'upload_20261223_150405_123-a1b2c3.png'),
+    );
+    expect(uploadScrapPathFor(path.join('C:\\shots', 'uploads', '20261223', 'upload_20261223_150405_123-a1b2c3.png'))).toBe(
+      path.join('C:\\shots', 'scrap', 'uploads', '20261223', 'upload_20261223_150405_123-a1b2c3.png'),
+    );
   });
   it('maps a screenshot to canvases/YYYYMMDD/<stem>_canvas.png', () => {
     expect(canvasPathFor(path.join('C:\\shots', 'screenshots', '20261223', '20261223_150405.png'))).toBe(

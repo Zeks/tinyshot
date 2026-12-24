@@ -67,6 +67,15 @@ export function injectChunk(png: Buffer<ArrayBuffer>, keyword: string, text: str
   return Buffer.concat(parts) as Buffer<ArrayBuffer>;
 }
 
+/** Pixel size from the IHDR chunk, or null for non-PNG / truncated input. */
+export function pngDimensions(png: Buffer): { width: number; height: number } | null {
+  if (png.length < 24 || !png.subarray(0, 8).equals(SIGNATURE)) return null;
+  if (png.readUInt32BE(8) !== 13 || png.subarray(12, 16).toString('ascii') !== 'IHDR') return null;
+  const width = png.readUInt32BE(16);
+  const height = png.readUInt32BE(20);
+  return width > 0 && height > 0 ? { width, height } : null;
+}
+
 /** Extract the chunk for `keyword` (iTXt/zTXt/tEXt), or null if absent/corrupt. */
 export function extractChunk(png: Buffer, keyword: string): string | null {
   const chunks = parseChunks(png);

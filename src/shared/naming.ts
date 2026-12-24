@@ -21,6 +21,27 @@ export function buildScreenshotPath(targetFolder: string, date: Date, unique?: s
   return path.join(targetFolder, 'screenshots', formatDateFolder(date), screenshotFileName(date, unique));
 }
 
+/** uploads/YYYYMMDD/upload_YYYYMMDD_hhmmss[_unique].png — pasted-in images from
+ *  apps with no TinyShot meta, converted to a PNG carrying our chunk. The
+ *  `upload_` prefix keeps upload stems distinct from screenshot stems. */
+export function uploadFileName(date: Date, unique?: string): string {
+  return `upload_${screenshotFileName(date, unique)}`;
+}
+export function buildUploadPath(targetFolder: string, date: Date, unique?: string): string {
+  return path.join(targetFolder, 'uploads', formatDateFolder(date), uploadFileName(date, unique));
+}
+
+/** scrap/uploads/YYYYMMDD/<stem>.png — the scrapheap mirror of uploads/. */
+export function uploadScrapPathFor(file: string): string {
+  const parts = file.split(/[\\/]+/);
+  const idx = parts.lastIndexOf('uploads');
+  const stem = parts[parts.length - 1].replace(/\.png$/i, '');
+  if (idx < 0) return path.join(parts.slice(0, -1).join(path.sep), 'scrap', 'uploads', `${stem}.png`);
+  return parts[idx + 1] && /^\d{8}$/.test(parts[idx + 1])
+    ? path.join(parts.slice(0, idx).join(path.sep), 'scrap', 'uploads', parts[idx + 1], `${stem}.png`)
+    : path.join(parts.slice(0, idx).join(path.sep), 'scrap', 'uploads', `${stem}.png`);
+}
+
 /**
  * Where a `{stem, dateFolder}` reference may live, in preference order:
  * the live screenshot, then the scrapheap (dedup renames `<stem>-N.png`),
@@ -28,12 +49,14 @@ export function buildScreenshotPath(targetFolder: string, date: Date, unique?: s
  */
 export function refCandidates(targetFolder: string, stem: string, dateFolder: string): string[] {
   const out: string[] = [];
-  if (dateFolder) {
-    out.push(path.join(targetFolder, 'screenshots', dateFolder, `${stem}.png`));
-    out.push(path.join(targetFolder, 'scrap', 'screenshots', dateFolder, `${stem}.png`));
-  } else {
-    out.push(path.join(targetFolder, 'screenshots', `${stem}.png`));
-    out.push(path.join(targetFolder, 'scrap', 'screenshots', `${stem}.png`));
+  // Screenshots first, then uploads (external pastes), each live then scrap.
+  for (const sub of ['screenshots', 'uploads'] as const) {
+    out.push(dateFolder
+      ? path.join(targetFolder, sub, dateFolder, `${stem}.png`)
+      : path.join(targetFolder, sub, `${stem}.png`));
+    out.push(dateFolder
+      ? path.join(targetFolder, 'scrap', sub, dateFolder, `${stem}.png`)
+      : path.join(targetFolder, 'scrap', sub, `${stem}.png`));
   }
   return out;
 }

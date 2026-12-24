@@ -215,6 +215,17 @@ A different Major is truly breaking: the scene JSON and flattened PNG are
 preserved as `<stem>_canvas.<writtenVersion>.json/.png`, a red banner names
 both versions, and the pristine original opens as a fresh canvas instance.
 
+## Q25 — External pastes become uploads
+
+**Decision:** A paste with no usable TinyShot meta (external app, breaking
+Major, or Ctrl+Shift+V) is converted in main via `editor:saveUpload`: the
+pixels are written to `uploads/YYYYMMDD/upload_YYYYMMDD_hhmmss[_unique].png`
+(unique ms+random suffix, atomic) with a `TinyShot` iTXt chunk carrying a
+single self-referencing `{format:2, appVersion, items:[paste{ref: itself}]}`,
+and the editor rebuilds a `paste` node by ref (no base64 blob in the scene).
+`refCandidates`/`resolveRef` search `uploads/` and `scrap/uploads/` after
+`screenshots/`. Inline `src` paste remains only if the upload write fails.
+
 ## Q23 — Work on feature branches; ask before merging
 
 **Decision:** All work lands on a feature branch (e.g. `feature/<name>`), never

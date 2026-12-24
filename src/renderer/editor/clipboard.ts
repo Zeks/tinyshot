@@ -63,23 +63,35 @@ export function initClipboard(ctx: EditorContext): void {
         }
       }
       if (!clip.dataUrl) return;
-      hooks.pushUndo();
-      void loadImage(clip.dataUrl).then((img) => {
-        const offCanvas = p.x < 0 || p.y < 0 || p.x > stage.width() || p.y > stage.height();
-        const node = new KonvaGlobal.Image({
-          image: img,
-          x: offCanvas ? Math.max(0, (stage.width() - img.naturalWidth) / 2) : p.x,
-          y: offCanvas ? Math.max(0, (stage.height() - img.naturalHeight) / 2) : p.y,
-          width: img.naturalWidth, height: img.naturalHeight, draggable: true,
+      // No usable TinyShot meta (external app / breaking / Shift): persist
+      // the pixels as a chunk-tagged upload and rebuild a 'paste' by ref,
+      // so the scene never embeds a base64 blob. Inline src is the fallback.
+      const pastePixels = (): void => {
+        hooks.pushUndo();
+        void loadImage(clip.dataUrl!).then((img) => {
+          const offCanvas = p.x < 0 || p.y < 0 || p.x > stage.width() || p.y > stage.height();
+          const node = new KonvaGlobal.Image({
+            image: img,
+            x: offCanvas ? Math.max(0, (stage.width() - img.naturalWidth) / 2) : p.x,
+            y: offCanvas ? Math.max(0, (stage.height() - img.naturalHeight) / 2) : p.y,
+            width: img.naturalWidth, height: img.naturalHeight, draggable: true,
+          });
+          tag(node, 'paste');
+          hooks.wire(node);
+          layer.add(node as Konva.Shape);
+          tr.moveToTop();
+          tr.nodes([node]);
+          hooks.fitCanvas();
+          hooks.scheduleAutoSave();
         });
-        tag(node, 'paste');
-        hooks.wire(node);
-        layer.add(node as Konva.Shape);
-        tr.moveToTop();
-        tr.nodes([node]);
-        hooks.fitCanvas();
-        hooks.scheduleAutoSave();
-      });
+      };
+      void window.tinyshot.saveUpload(clip.dataUrl)
+        .then((upload) => {
+          if (!upload) { pastePixels(); return; }
+          hooks.pushUndo();
+          void appendItems([{ kind: 'paste', x: 0, y: 0, width: upload.width, height: upload.height, scaleX: 1, scaleY: 1, ref: upload.ref }], p);
+        })
+        .catch(() => pastePixels());
     });
   }
 

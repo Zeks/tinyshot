@@ -1,11 +1,12 @@
 import { app, ClipboardItem, clipboard, dialog, ipcMain } from 'electron';
 import fs from 'node:fs';
+import { randomBytes } from 'node:crypto';
 import path from 'node:path';
 import type { Rect } from '../shared/geometry';
-import { parseSemVer } from '../shared/canvasFormat';
-import { canvasPathFor, preservedCanvasPathFor, preservedScenePathFor, refCandidates, scenePathFor, scrapPathFor, tempPathFor } from '../shared/naming';
+import { CANVAS_FORMAT, parseSemVer } from '../shared/canvasFormat';
+import { buildUploadPath, canvasPathFor, preservedCanvasPathFor, preservedScenePathFor, refCandidates, scenePathFor, scrapPathFor, tempPathFor } from '../shared/naming';
 import type { Settings } from '../shared/settings';
-import { extractChunk, injectChunk } from './pngChunk';
+import { extractChunk, injectChunk, pngDimensions } from './pngChunk';
 import { captureAndSave, clearSnapshots, listRecent } from './capture';
 import { registerHotkey, saveSettings, writeAtomic, type AppState } from './state';
 
@@ -73,15 +74,41 @@ function registerEditorIpc(state: AppState): void {
     for (const candidate of refCandidates(state.settings.targetFolder, ref.stem, ref.dateFolder)) {
       if (fs.existsSync(candidate)) return readDataUrl(candidate);
     }
-    const scrapDir = ref.dateFolder
-      ? path.join(state.settings.targetFolder, 'scrap', 'screenshots', ref.dateFolder)
-      : path.join(state.settings.targetFolder, 'scrap', 'screenshots');
-    try {
-      const match = fs.readdirSync(scrapDir).find((name) => new RegExp(`^${ref.stem.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}-\\d+\\.png$`, 'i').test(name));
-      if (match) return readDataUrl(path.join(scrapDir, match));
-    } catch { /* no scrap dir */ }
+    for (const sub of ['screenshots', 'uploads'] as const) {
+      const scrapDir = ref.dateFolder
+        ? path.join(state.settings.targetFolder, 'scrap', sub, ref.dateFolder)
+        : path.join(state.settings.targetFolder, 'scrap', sub);
+      try {
+        const match = fs.readdirSync(scrapDir).find((name) => new RegExp(`^${ref.stem.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}-\\d+\\.png$`, 'i').test(name));
+        if (match) return readDataUrl(path.join(scrapDir, match));
+      } catch { /* no scrap dir */ }
+    }
     return null;
   });
+  // External paste (no TinyShot meta): convert the pixels into a durable
+  // uploads/YYYYMMDD/upload_*.png carrying a self-referencing TinyShot chunk
+  // (single 'paste' item, ref = itself), so future pastes/saves resolve by ref
+  // and re-pasting the file rebuilds instructions instead of pixels.
+  ipcMain.handle('editor:saveUpload', (_e, dataUrl: string) => {
+    const png = Buffer.from(String(dataUrl ?? '').replace(/^data:image\/png;base64,/, ''), 'base64');
+    const dims = pngDimensions(png);
+    if (!dims) return null;
+    let file = '';
+    do {
+      const now = new Date();
+      file = buildUploadPath(state.settings.targetFolder, now, `${String(now.getMilliseconds()).padStart(3, '0')}-${randomBytes(3).toString('hex')}`);
+    } while (fs.existsSync(file));
+    const parts = file.split(/[\\/]+/);
+    const idx = parts.lastIndexOf('uploads');
+    const ref = { stem: parts[parts.length - 1].replace(/\.png$/i, ''), dateFolder: idx >= 0 && /^\d{8}$/.test(parts[idx + 1] ?? '') ? parts[idx + 1] : '' };
+    const payload = JSON.stringify({
+      format: CANVAS_FORMAT, appVersion: app.getVersion(), savedAt: new Date().toISOString(), uuid: randomBytes(16).toString('hex'),
+      items: [{ kind: 'paste', x: 0, y: 0, width: dims.width, height: dims.height, scaleX: 1, scaleY: 1, ref }],
+    });
+    writeAtomic(file, injectChunk(png, 'TinyShot', payload));
+    return { ref, width: dims.width, height: dims.height, file };
+  });
+  ipcMain.handle('editor:readChunk', (_e, file: string) => fs.existsSync(file) ? extractChunk(fs.readFileSync(file), 'TinyShot') : null);
   // Save always writes the _canvas copy; the original screenshot is never altered.
   // The scene JSON beside it keeps the nodes separate so a relaunch rebuilds
   // interactable elements instead of loading the flattened PNG as one image.

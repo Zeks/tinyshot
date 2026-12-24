@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import zlib from 'node:zlib';
-import { extractChunk, injectChunk } from '../src/main/pngChunk';
+import { extractChunk, injectChunk, pngDimensions } from '../src/main/pngChunk';
 
 // 1x1 transparent PNG.
 const PNG = Buffer.from(
@@ -52,6 +52,12 @@ describe('pngChunk', () => {
       PNG.subarray(PNG.length - 12),
     ]);
     expect(extractChunk(withZ, 'TinyShot')).toBe('Привет');
+  });
+
+  it('reads pixel dimensions from the IHDR chunk', () => {
+    expect(pngDimensions(PNG)).toEqual({ width: 1, height: 1 });
+    expect(pngDimensions(Buffer.from('not a png'))).toBeNull();
+    expect(pngDimensions(PNG.subarray(0, 10))).toBeNull();
   });
 
   it('guards against a decompression bomb', () => {
