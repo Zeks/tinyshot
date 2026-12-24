@@ -5,7 +5,7 @@ release/
 *.log
 .DS_Store
 Thumbs.db
-screenshots/
+/screenshots/
 
 src/**/*.js
 
