@@ -13,7 +13,7 @@ export function trayIcon(): Electron.NativeImage {
   return png.resize({ width: 16, height: 16 });
 }
 
-export function createTray(state: AppState, openEditor: (file: string, displayId?: number) => void): void {
+export function createTray(state: AppState, openEditor: (file: string, displayId?: number) => void, openBrowser: (state: AppState) => void): void {
   state.tray = new Tray(trayIcon());
   state.tray.setToolTip('TinyShot');
   state.tray.setContextMenu(
@@ -25,6 +25,7 @@ export function createTray(state: AppState, openEditor: (file: string, displayId
           if (file) openEditor(file);
         },
       },
+      { label: 'Browse Screenshots', click: () => openBrowser(state) },
       {
         label: 'Open Screenshots Folder',
         click: () => {
@@ -39,6 +40,22 @@ export function createTray(state: AppState, openEditor: (file: string, displayId
       { label: 'Quit', click: () => app.quit() },
     ]),
   );
+}
+
+export function openBrowser(state: AppState): void {
+  if (state.browserWin && !state.browserWin.isDestroyed()) {
+    state.browserWin.show();
+    state.browserWin.focus();
+    return;
+  }
+  state.browserWin = new BrowserWindow({
+    width: 1100,
+    height: 760,
+    title: 'TinyShot Browser',
+    webPreferences: { preload: preloadPath(), contextIsolation: true, nodeIntegration: false },
+  });
+  state.browserWin.on('closed', () => (state.browserWin = null));
+  void state.browserWin.loadFile(renderer('browser'));
 }
 
 export function openSettings(state: AppState): void {

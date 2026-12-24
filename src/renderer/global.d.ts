@@ -29,6 +29,13 @@ export interface TinyshotApi {
   saveUpload(dataUrl: string): Promise<{ ref: { stem: string; dateFolder: string }; width: number; height: number; file: string } | null>;
   readChunk(file: string): Promise<string | null>;
   hasCanvas(file: string): Promise<boolean>;
+  openBrowserWindow(): Promise<void>;
+  browserRoot(): Promise<string>;
+  browserTree(): Promise<{ name: string; path: string; count: number; children: unknown[] }[]>;
+  browserList(dir: string): Promise<string[]>;
+  browserThumb(args: { file: string; width: number }): Promise<string | null>;
+  browserOpen(file: string): Promise<void>;
+  browserCopy(files: string[]): Promise<void>;
   onOverlayInit(cb: (args: { origin: { x: number; y: number }; dataUrl: string | null; cursor: { x: number; y: number } | null; cursorPng: string | null; cursorHotspot: { x: number; y: number }; cursorSize: { width: number; height: number }; cursorScaleFactor: number; cursorType: string; cursorMono: boolean; scaleFactor: number; withCursor: boolean }) => void): void;
   overlayMouse(type: string, x: number, y: number): void;
   onOverlayMouse(cb: (msg: { type: string; x: number; y: number }) => void): void;

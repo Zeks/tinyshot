@@ -24,6 +24,7 @@ widthInput.addEventListener('input', () => { widthValue.textContent = `${widthIn
 
 $('saveBtn').addEventListener('click', () => void hooks.saveCurrent());
 $('saveAsBtn').addEventListener('click', () => void hooks.saveAs());
+$('browseBtn').addEventListener('click', () => void window.tinyshot.openBrowserWindow());
 $('undoBtn').addEventListener('click', () => void hooks.undo());
 $('redoBtn').addEventListener('click', () => void hooks.redo());
 $('fitBtn').addEventListener('click', hooks.fitZoom);

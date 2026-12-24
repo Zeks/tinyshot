@@ -2,7 +2,7 @@ import { app, globalShortcut } from 'electron';
 import fs from 'node:fs';
 import { tempRoot } from '../shared/naming';
 import { createState, loadSettings, registerHotkey } from './state';
-import { createTray, openEditor, showOverlay } from './windows';
+import { createTray, openBrowser, openEditor, showOverlay } from './windows';
 import { registerIpc } from './ipc';
 import { startCursorGrabber, stopCursorGrabber } from './cursor';
 
@@ -23,8 +23,9 @@ app.whenReady().then(() => {
   registerIpc(state, {
     openEditor: (file, displayId) => openEditor(state, file, displayId),
     showOverlay: () => showOverlay(state),
+    openBrowser: (s) => openBrowser(s),
   });
-  createTray(state, (file, displayId) => openEditor(state, file, displayId));
+  createTray(state, (file, displayId) => openEditor(state, file, displayId), openBrowser);
   registerHotkey(state, () => showOverlay(state));
   if (isDev) console.log('TinyShot dev mode — hotkey:', state.settings.hotkey);
 });

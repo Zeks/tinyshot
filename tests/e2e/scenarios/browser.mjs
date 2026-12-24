@@ -1,0 +1,43 @@
+import assert from 'node:assert';
+import { captureAndOpen, connect, hotkey, key, kinds, stageDrag, wait, waitForPage } from '../harness.mjs';
+
+export default async function () {
+  // 1. Make a screenshot, then open the browser from the editor.
+  const ed = await captureAndOpen(300, 300, 700, 500);
+  const stem = await ed.evalJs("document.getElementById('fileName').textContent");
+  await ed.evalJs("window.tinyshot.openBrowserWindow(); 'opened'");
+  await wait(1500);
+  const br = await connect(await waitForPage('browser'));
+  await wait(1500);
+  const treeText = await br.evalJs("document.getElementById('tree').innerText");
+  assert.ok(treeText.includes('screenshots'), 'tree must show screenshots');
+  assert.ok(treeText.includes(stem.slice(0, 8)), 'tree must show the date folder');
+  const gridCount = await br.evalJs("document.querySelectorAll('#grid .cell').length");
+  assert.ok(gridCount >= 1, 'root grid must show screenshots');
+  const thumbSrc = await br.evalJs("document.querySelector('#grid .cell img')?.src ?? ''");
+  assert.ok(thumbSrc.startsWith('data:image/png'), 'thumbnails must load');
+  // Slider resizes thumbnails (wide range).
+  await br.evalJs("const s = document.getElementById('thumbSize'); s.value = '40'; s.dispatchEvent(new Event('input')); '40'");
+  await wait(600);
+  assert.equal(await br.evalJs("document.getElementById('thumbOut').textContent"), '40px');
+  // 2. Double-click a thumbnail opens its canvas in the editor.
+  const file = await br.evalJs("document.querySelector('#grid .cell')?.dataset.file ?? ''");
+  await br.evalJs("document.querySelector('#grid .cell')?.dispatchEvent(new MouseEvent('dblclick', { bubbles: true })); 'dbl'");
+  await wait(1500);
+  const ed2 = await connect(await waitForPage('editor'));
+  await wait(1200);
+  assert.deepEqual(await kinds(ed2), ['base'], 'double-click must open the canvas');
+  ed2.ws.close();
+  // 3. Ctrl+C in the browser copies a ref payload; Ctrl+V in a fresh canvas pastes it.
+  await br.evalJs("document.querySelector('#grid .cell')?.dispatchEvent(new MouseEvent('click', { bubbles: true })); 'selected'");
+  await br.evalJs("document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'c', code: 'KeyC', ctrlKey: true, bubbles: true })); 'copied'");
+  await wait(800);
+  hotkey();
+  await wait(3000);
+  const ed3 = await captureAndOpen(300, 300, 700, 500);
+  await key(ed3)({ key: 'v', code: 'KeyV', ctrlKey: true });
+  await wait(1500);
+  assert.deepEqual(await kinds(ed3), ['base', 'paste'], 'browser Ctrl+C must paste as a ref paste');
+  ed3.ws.close();
+  br.ws.close();
+}
