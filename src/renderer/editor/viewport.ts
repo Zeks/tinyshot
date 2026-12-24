@@ -37,13 +37,15 @@ export function initViewport(ctx: EditorContext): void {
     stage.width(Math.round(width * stage.scaleX()));
     stage.height(Math.round(height * stage.scaleY()));
   }
-  /** Shift every live node (except `exclude`) and the anchor by (dx, dy),
-   *  and counter-shift stage.position by dx*zoom so the anchor's DISPLAY
-   *  position does not move when the stage grows while zoomed. */
+  /** Shift every live node (except `exclude`) and the anchor by (dx, dy).
+   *  stage.position is deliberately NOT touched: the container is coord
+   *  size x zoom, so growing it symmetrically keeps the anchor at the
+   *  container center by itself. Counter-shifting stage.position here
+   *  drives it negative on left/up growth, and the node then only reaches
+   *  coord PAD when the pointer is outside the container (invisible). */
   function shiftAll(dx: number, dy: number, exclude?: Konva.Node): void {
     for (const n of liveNodes()) if (n !== exclude) n.position({ x: n.x() + dx, y: n.y() + dy });
     center.position({ x: center.x() + dx, y: center.y() + dy });
-    stage.position({ x: stage.x() - dx * stage.scaleX(), y: stage.y() - dy * stage.scaleY() });
   }
 
   /** Grow the stage symmetrically around the anchor so `union` sits at least
@@ -105,10 +107,9 @@ export function initViewport(ctx: EditorContext): void {
    *  _lastPos, so a handler-side shift of it would accumulate. No pinning:
    *  the node follows the pointer and the stage grows around the anchor. */
   function boundDrag(node: Konva.Node, pos: { x: number; y: number }): { x: number; y: number } {
-    // `pos` is absolute (display) coords; Konva converts the return value
-    // back with setAbsolutePosition using the stage transform AFTER
-    // expandBy counter-shifts it, so returning `pos` lands the node at
-    // local + growth. Convert to local first for the union math.
+    // `pos` is absolute (display) coords; convert to local for the union
+    // math, and return (local + growth) converted back to absolute, so
+    // Konva's setAbsolutePosition lands the node at local + growth.
     const local = { x: (pos.x - stage.x()) / stage.scaleX(), y: (pos.y - stage.y()) / stage.scaleY() };
     const rects: Rect[] = [];
     for (const n of liveNodes()) {
@@ -120,16 +121,47 @@ export function initViewport(ctx: EditorContext): void {
     }
     const union = unionBounds(rects);
     if (!union) return pos;
+    const oldPos = { x: stage.x(), y: stage.y() };
     const { dx, dy } = expandBy(union, node);
+    // Keep the node glued to the pointer: counter-shift stage.position by
+    // the growth, so local+growth displays where the pointer is. Clamp the
+    // position at 0: if compensation would go negative, absorb it with
+    // extra symmetric growth of the other nodes and land the dragged node
+    // at its unshifted local position (still inside, at the container edge).
+    // Returning `pos` (absolute) lands the node at local + growth once
+    // Konva converts with the counter-shifted stage position.
+    const ret = pos;
+    // Clamp at -PAD*zoom, not 0: coord PAD then displays exactly at the
+    // container edge, and dragmove's growCanvas cannot re-grow for it.
+    let nx = oldPos.x - dx * stage.scaleX();
+    let ny = oldPos.y - dy * stage.scaleY();
+    if (nx < -PAD * stage.scaleX()) {
+      const k = Math.min((-PAD * stage.scaleX() - nx) / stage.scaleX(), Math.max(0, (MAX_CANVAS_SIZE - coordSize().width) / 2));
+      for (const n of liveNodes()) if (n !== node) n.position({ x: n.x() + k, y: n.y() });
+      center.position({ x: center.x() + k, y: center.y() });
+      const cs = coordSize();
+      setStageSize(cs.width + 2 * k, cs.height);
+      nx += k * stage.scaleX();
+    }
+    if (ny < -PAD * stage.scaleY()) {
+      const k = Math.min((-PAD * stage.scaleY() - ny) / stage.scaleY(), Math.max(0, (MAX_CANVAS_SIZE - coordSize().height) / 2));
+      for (const n of liveNodes()) if (n !== node) n.position({ x: n.x(), y: n.y() + k });
+      center.position({ x: center.x(), y: center.y() + k });
+      const cs = coordSize();
+      setStageSize(cs.width, cs.height + 2 * k);
+      ny += k * stage.scaleY();
+    }
+    stage.position({ x: nx, y: ny });
     // Physical limit: once the stage is capped, growth alone cannot keep the
     // node inside — clamp its borders to the MAX_CANVAS_SIZE square, and
     // convert the clamped local position back to absolute coords.
     const r = node.getClientRect({ relativeTo: stage });
-    const at = { x: r.x + (local.x + dx - node.x()), y: r.y + (local.y + dy - node.y()), width: r.width, height: r.height };
+    const retLocal = { x: (ret.x - stage.x()) / stage.scaleX(), y: (ret.y - stage.y()) / stage.scaleY() };
+    const at = { x: r.x + (retLocal.x - node.x()), y: r.y + (retLocal.y - node.y()), width: r.width, height: r.height };
     const c = clampRectToMax(at);
     return {
-      x: (local.x + dx + (c.x - at.x)) * stage.scaleX() + stage.x(),
-      y: (local.y + dy + (c.y - at.y)) * stage.scaleY() + stage.y(),
+      x: (retLocal.x + (c.x - at.x)) * stage.scaleX() + stage.x(),
+      y: (retLocal.y + (c.y - at.y)) * stage.scaleY() + stage.y(),
     };
   }
 
@@ -250,8 +282,16 @@ export function initViewport(ctx: EditorContext): void {
     const oldScale = stage.scaleX();
     const newScale = Math.min(4, Math.max(0.25, oldScale * (e.deltaY < 0 ? 1.1 : 1 / 1.1)));
     if (newScale === oldScale) return;
-    const anchor = { x: (p.x - stage.x()) / oldScale, y: (p.y - stage.y()) / oldScale };
-    applyZoom(newScale, p.x - anchor.x * newScale, p.y - anchor.y * newScale);
+    // Stage point under the cursor, in stage coords.
+    const pt = { x: (p.x - stage.x()) / oldScale, y: (p.y - stage.y()) / oldScale };
+    // stage.position stays 0: the container is coord size x zoom, so any
+    // non-zero position shifts content and clips the opposite edge (the
+    // base falls off the checkerboard). Keep the cursor point fixed by
+    // scrolling the wrap instead (clamped when the stage fits).
+    applyZoom(newScale, 0, 0);
+    const rc = (holder.firstElementChild as HTMLElement).getBoundingClientRect();
+    wrap.scrollLeft += rc.left + pt.x * newScale - e.clientX;
+    wrap.scrollTop += rc.top + pt.y * newScale - e.clientY;
   }, { passive: false });
 }
 export type { KonvaGlobal };
