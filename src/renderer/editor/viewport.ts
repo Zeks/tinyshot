@@ -6,7 +6,7 @@ import { kindOf } from './types.js';
 const PAD = 20;
 
 export function initViewport(ctx: EditorContext): void {
-  const { stage, layer, anchorLayer, center, tr, holder, wrap, hooks } = ctx;
+  const { stage, layer, anchorLayer, center, tr, holder, wrap, hooks, state } = ctx;
 
   /** Live elements only: tagged nodes on the main layer. Excludes the
    *  Transformer, draw previews, and the invisible center anchor. */
@@ -293,6 +293,37 @@ export function initViewport(ctx: EditorContext): void {
     wrap.scrollLeft += rc.left + pt.x * newScale - e.clientX;
     wrap.scrollTop += rc.top + pt.y * newScale - e.clientY;
   }, { passive: false });
+
+  // Shift-drag pans the canvas: grab-style, the stage follows the cursor.
+  // Capture phase + stopPropagation, so Konva node drags, draw tools and
+  // Ctrl rubber-band selection never start.
+  let pan: { x: number; y: number; scrollLeft: number; scrollTop: number } | null = null;
+  wrap.addEventListener('mousedown', (e) => {
+    if (!e.shiftKey || e.button !== 0) return;
+    pan = { x: e.clientX, y: e.clientY, scrollLeft: wrap.scrollLeft, scrollTop: wrap.scrollTop };
+    wrap.style.cursor = 'grabbing';
+    e.preventDefault();
+    e.stopPropagation();
+  }, true);
+  window.addEventListener('mousemove', (e) => {
+    if (!pan) return;
+    wrap.scrollLeft = pan.scrollLeft - (e.clientX - pan.x);
+    wrap.scrollTop = pan.scrollTop - (e.clientY - pan.y);
+    e.preventDefault();
+  }, true);
+  window.addEventListener('mouseup', (e) => {
+    if (!pan) return;
+    pan = null;
+    wrap.style.cursor = '';
+    state.suppressClick = true; // the click after a pan must not clear the selection
+    e.preventDefault();
+    e.stopPropagation();
+  }, true);
+  // Grab cursor while Shift is held over the canvas.
+  window.addEventListener('keydown', (e) => {
+    if (e.key === 'Shift' && (e.target as HTMLElement).tagName !== 'INPUT' && (e.target as HTMLElement).tagName !== 'TEXTAREA') wrap.style.cursor = 'grab';
+  });
+  window.addEventListener('keyup', (e) => { if (e.key === 'Shift') wrap.style.cursor = ''; });
 }
 export type { KonvaGlobal };
 
