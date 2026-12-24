@@ -43,7 +43,10 @@ export function initClipboard(ctx: EditorContext): void {
     const payload = state.currentFile
       ? encodeCanvas(items.map((s) => (s.kind === 'base' ? { ...s, kind: 'paste' as const, ref: refOf(state.currentFile), src: undefined } : s)), state.appVersion, { uuid: crypto.randomUUID() })
       : undefined;
-    const dataUrl = hooks.exportDataUrl();
+    // Ctrl+C crops to the bounding box of the live elements (selection, else
+    // all) — the invisible center anchor is excluded.
+    const crop = selected.length ? hooks.liveBoundsFor(selected) : hooks.liveBounds();
+    const dataUrl = hooks.exportDataUrl(crop ?? undefined);
     state.clipboardMem = { dataUrl, payload };
     void window.tinyshot.copyImage({ dataUrl, payload });
   }

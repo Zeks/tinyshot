@@ -154,7 +154,7 @@ Drag to move; corner handles resize keeping aspect; Delete removes the selected 
 **Decision (verbatim):**
 > canvas always tries to accomodate all elemetnts on it, if there's just one screenshot - it will resize with the screenshot
 
-**Implication:** The canvas is the union (bounding box) of all items on it. It grows when an item is moved/resized/pasted outside it, and shrinks when items are deleted or pulled back in. With a single screenshot, the canvas is exactly that screenshot — resizing the base resizes the canvas. Export uses this bounding box (items at negative/off-origin positions shift so the top-left of the union is the export origin).
+**Implication:** The canvas is rooted to an invisible anchor element at its center. The screenshot opens as an ordinary element centered in a stage at least 3x its size, so dragging it behaves exactly like dragging a rectangle. Dragging/resizing any element grows the stage symmetrically around the anchor (stage grows by twice the overflow, every node shifts by the overflow, the anchor stays at the center) — nothing is pinned or clipped. The stage never shrinks; Ctrl+C (and save) export only the bounding box of the live elements, the anchor excluded.
 
 ## Q18 — Code quality: modern, safe, tested at birth
 

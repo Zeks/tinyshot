@@ -1,5 +1,5 @@
 ﻿import type Konva from 'konva';
-import type { Rect } from '../shared/geometry.js';
+import { initialStageSize, type Rect } from '../shared/geometry.js';
 import { KonvaGlobal, type EditorContext } from './context.js';
 import { getRef, kindOf, loadImage, setRef, tag, type Kind, type Serialized } from './types.js';
 
@@ -42,7 +42,7 @@ export function gaussianPatch(ctx: EditorContext, region: Rect, radius = 8): str
 }
 
 export function initScene(ctx: EditorContext): void {
-  const { stage, layer, tr, state, hooks } = ctx;
+  const { stage, layer, center, tr, state, hooks } = ctx;
 
   function serializeNodes(nodes: Konva.Node[]): Serialized[] {
     return nodes.map((n) => {
@@ -121,6 +121,15 @@ export function initScene(ctx: EditorContext): void {
     hooks.wire(node);
     layer.add(node as Konva.Shape);
     tr.moveToTop();
+    if (s.kind === 'base') {
+      // Reopen the screenshot centered in a 3x stage, as loadBaseImage does,
+      // so fitCanvas below does not grow the leftover 800x600 stage and
+      // shift every restored node by the overflow.
+      const size = initialStageSize(s.width * (s.scaleX || 1), s.height * (s.scaleY || 1));
+      stage.width(size.width);
+      stage.height(size.height);
+      center.position({ x: size.width / 2, y: size.height / 2 });
+    }
     layer.batchDraw();
     hooks.fitCanvas();
     return node;

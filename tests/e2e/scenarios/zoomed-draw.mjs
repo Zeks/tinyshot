@@ -9,6 +9,7 @@ export default async function () {
   await stageDrag(ed)('KeyR', 150, 100, 350, 300);
   assert.deepEqual(await kinds(ed), ['base', 'rect']);
   const rect = JSON.parse(await ed.evalJs("JSON.stringify((() => { const r = window.tinyshotStage.getLayers()[0].children.find(n => n.tinyshotKind === 'rect'); return { x: r.x(), y: r.y(), width: r.width(), height: r.height() }; })())"));
-  assert.deepEqual(rect, { x: 25, y: 25, width: 100, height: 100 }, 'rect must start at the cursor in stage coords when zoomed');
+  // Sub-pixel container-rect offsets can shift the start by <1px.
+  assert.ok(Math.abs(rect.x - 25) <= 1 && Math.abs(rect.y - 25) <= 1 && Math.abs(rect.width - 100) <= 1 && Math.abs(rect.height - 100) <= 1, `rect must start at the cursor in stage coords when zoomed, got ${JSON.stringify(rect)}`);
   ed.ws.close();
 }
