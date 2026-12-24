@@ -92,6 +92,7 @@ export async function showOverlay(state: AppState): Promise<void> {
         cursorSize: fc ? { width: fc.width, height: fc.height } : { width: 32, height: 32 },
         cursorScaleFactor: fc?.scaleFactor ?? display.scaleFactor,
         cursorType: fc?.type ?? 'arrow',
+        cursorMono: fc?.mono ?? false,
         scaleFactor: display.scaleFactor,
         withCursor: state.settings.captureWithCursor,
       });

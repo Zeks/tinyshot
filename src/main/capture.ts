@@ -20,7 +20,7 @@ export async function captureDisplays(state: AppState): Promise<void> {
   // Record the cursor first: position, type and bitmap as of the hotkey press.
   state.frozenCursor = (await captureCursor()) ?? (() => {
     const p = screen.getCursorScreenPoint();
-    return { x: p.x, y: p.y, type: 'arrow', png: null, hotspot: { x: 0, y: 0 }, width: 32, height: 32, scaleFactor: screen.getDisplayNearestPoint(p).scaleFactor } satisfies FrozenCursor;
+    return { x: p.x, y: p.y, type: 'arrow', png: null, hotspot: { x: 0, y: 0 }, width: 32, height: 32, scaleFactor: screen.getDisplayNearestPoint(p).scaleFactor, mono: false } satisfies FrozenCursor;
   })();
   state.snapshots.clear();
   for (const display of screen.getAllDisplays()) {
@@ -39,13 +39,15 @@ async function withCursor(png: Buffer, frozen: FrozenCursor, rect: Rect, scale: 
   const win = new BrowserWindow({ show: false, width: 1, height: 1, webPreferences: { contextIsolation: false, nodeIntegration: false } });
   // encodeURIComponent: the `#` in '#fff'/'#000' would truncate the data URL.
   await win.loadURL('data:text/html,' + encodeURIComponent(`<canvas id="c"></canvas><script>
-    window.paint=async(png,cursorPng,dx,dy,dw,dh,hotx,hoty)=>{
+    window.paint=async(png,cursorPng,dx,dy,dw,dh,hotx,hoty,mono)=>{
       const c=document.getElementById('c'),x=c.getContext('2d');
       const i=new Image(); await new Promise(r=>{i.onload=r;i.src='data:image/png;base64,'+png;});
       c.width=i.naturalWidth; c.height=i.naturalHeight; x.drawImage(i,0,0);
       if(cursorPng){
         const ci=new Image(); await new Promise(r=>{ci.onload=r;ci.src='data:image/png;base64,'+cursorPng;});
+        if(mono) x.globalCompositeOperation='difference';
         x.drawImage(ci, dx-hotx, dy-hoty, dw, dh);
+        x.globalCompositeOperation='source-over';
       } else {
         const s=dw/32; x.beginPath();
         x.moveTo(dx,dy); x.lineTo(dx+12*s,dy+12*s); x.lineTo(dx+12*s,dy+13*s); x.lineTo(dx+4*s,dy+14*s);
@@ -55,7 +57,7 @@ async function withCursor(png: Buffer, frozen: FrozenCursor, rect: Rect, scale: 
       return c.toDataURL();};</script>`));
   const ratio = scale / frozen.scaleFactor;
   const dataUrl = await win.webContents.executeJavaScript(
-    `window.paint(${JSON.stringify(png.toString('base64'))}, ${JSON.stringify(frozen.png?.toString('base64') ?? null)}, ${JSON.stringify((frozen.x - rect.x) * scale)}, ${JSON.stringify((frozen.y - rect.y) * scale)}, ${JSON.stringify(frozen.width * ratio)}, ${JSON.stringify(frozen.height * ratio)}, ${JSON.stringify(frozen.hotspot.x * ratio)}, ${JSON.stringify(frozen.hotspot.y * ratio)})`,
+    `window.paint(${JSON.stringify(png.toString('base64'))}, ${JSON.stringify(frozen.png?.toString('base64') ?? null)}, ${JSON.stringify((frozen.x - rect.x) * scale)}, ${JSON.stringify((frozen.y - rect.y) * scale)}, ${JSON.stringify(frozen.width * ratio)}, ${JSON.stringify(frozen.height * ratio)}, ${JSON.stringify(frozen.hotspot.x * ratio)}, ${JSON.stringify(frozen.hotspot.y * ratio)}, ${JSON.stringify(frozen.mono)})`,
   );
   win.destroy();
   return Buffer.from(dataUrl.replace(/^data:image\/png;base64,/, ''), 'base64');

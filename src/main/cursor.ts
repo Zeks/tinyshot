@@ -15,6 +15,8 @@ export interface FrozenCursor {
   height: number;
   /** scaleFactor of the display containing the cursor. */
   scaleFactor: number;
+  /** Monochrome cursor (hbmColor=0): the bitmap is XOR against the background, not an opaque color. */
+  mono: boolean;
 }
 
 // Win32 via PowerShell: GetCursorInfo -> CopyIcon -> GetIconInfo -> GetDIBits.
@@ -113,7 +115,7 @@ if ($ii.hbmColor -eq 0) {
 $ms = New-Object System.IO.MemoryStream
 $bitmap.Save($ms, [System.Drawing.Imaging.ImageFormat]::Png)
 [CursorInfo]::DestroyIcon($hCursor) | Out-Null
-@{ x = $ci.ptScreenPos.x; y = $ci.ptScreenPos.y; type = $type; hotspotX = $ii.xHotspot; hotspotY = $ii.yHotspot; width = $w; height = $h; png = [Convert]::ToBase64String($ms.ToArray()) } | ConvertTo-Json -Compress
+@{ x = $ci.ptScreenPos.x; y = $ci.ptScreenPos.y; type = $type; hotspotX = $ii.xHotspot; hotspotY = $ii.yHotspot; width = $w; height = $h; mono = ($ii.hbmColor -eq 0); png = [Convert]::ToBase64String($ms.ToArray()) } | ConvertTo-Json -Compress
 `;
 
 export async function captureCursor(): Promise<FrozenCursor | null> {
@@ -124,14 +126,14 @@ export async function captureCursor(): Promise<FrozenCursor | null> {
         else resolve(stdout.trim().split('\n').pop() ?? '');
       });
     });
-    const j = JSON.parse(out) as { x: number; y: number; type: string; hotspotX: number; hotspotY: number; width: number; height: number; png: string };
+    const j = JSON.parse(out) as { x: number; y: number; type: string; hotspotX: number; hotspotY: number; width: number; height: number; mono: boolean; png: string };
     if (!j.width || !j.height || !j.png) return null;
     const scaleFactor = screen.getDisplayNearestPoint({ x: j.x, y: j.y }).scaleFactor;
     return {
       x: j.x, y: j.y, type: j.type,
       png: j.png ? Buffer.from(j.png, 'base64') : null,
       hotspot: { x: j.hotspotX, y: j.hotspotY },
-      width: j.width, height: j.height, scaleFactor,
+      width: j.width, height: j.height, scaleFactor, mono: Boolean(j.mono),
     };
   } catch {
     return null;

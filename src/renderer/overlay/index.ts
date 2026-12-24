@@ -12,6 +12,7 @@ let cursorDataUrl: string | null = null;
 let withCursor = true;
 let frozenCursor: { x: number; y: number } | null = null;
 let cursorPng: string | null = null;
+let cursorMono = false;
 let cursorHotspot = { x: 0, y: 0 };
 let cursorSize = { width: 32, height: 32 };
 let cursorScaleFactor = 1;
@@ -64,7 +65,10 @@ async function buildCursorVariant(): Promise<void> {
     const ci = new Image();
     await new Promise<void>((resolve, reject) => { ci.onload = () => resolve(); ci.onerror = () => reject(new Error('cursor load')); ci.src = cursorPng!; });
     const ratio = scaleFactor / cursorScaleFactor;
+    // Monochrome cursors XOR against the background (black I on white, white on black).
+    if (cursorMono) ctx.globalCompositeOperation = 'difference';
     ctx.drawImage(ci, hx - cursorHotspot.x * ratio, hy - cursorHotspot.y * ratio, cursorSize.width * ratio, cursorSize.height * ratio);
+    ctx.globalCompositeOperation = 'source-over';
   } else {
     drawCursor(ctx, hx, hy, 32 * scaleFactor);
   }
@@ -195,6 +199,7 @@ window.tinyshot.onOverlayInit((args) => {
   cleanDataUrl = args.dataUrl;
   frozenCursor = args.cursor;
   cursorPng = args.cursorPng;
+  cursorMono = Boolean(args.cursorMono);
   cursorHotspot = args.cursorHotspot;
   cursorSize = args.cursorSize;
   cursorScaleFactor = args.cursorScaleFactor || 1;
