@@ -41,15 +41,15 @@ export function initPersistence(ctx: EditorContext): void {
     // Snapshot synchronously, at call time: the layer may show another file by
     // the time the queued write runs.
     const dataUrl = hooks.exportDataUrl(hooks.liveBounds() ?? undefined);
-    const items = hooks.serialize();
-    state.stateByFile.set(file, items);
+    const snapshot = hooks.serialize();
+    state.stateByFile.set(file, snapshot);
     const run = state.saveQueue.then(async () => {
       // The base must stay the pristine original: after a save, loadBase() returns
       // the flattened _canvas.png, and restoring that as base would duplicate
       // every annotation on top of itself.
-      const base = items.find((i) => i.kind === 'base');
+      const base = snapshot.items.find((i) => i.kind === 'base');
       if (base && !base.ref) base.src = await window.tinyshot.readOriginal(file);
-      await window.tinyshot.saveEditor({ file, dataUrl, scene: encodeCanvas(items, state.appVersion) });
+      await window.tinyshot.saveEditor({ file, dataUrl, scene: encodeCanvas(snapshot.items, state.appVersion, { stage: { width: snapshot.stageWidth, height: snapshot.stageHeight } }) });
     });
     state.saveQueue = run.catch(() => {}); // a failed save must not jam the queue
     return run;
@@ -67,8 +67,8 @@ export function initPersistence(ctx: EditorContext): void {
     if (isStale()) return;
     state.baseImage = img;
     // The screenshot is just another element: draw it centered on the
-    // invisible anchor in a stage at least 3x its size, so dragging it
-    // left/up grows the canvas exactly like dragging a rectangle.
+    // invisible anchor in a stage 1.5x its size (clamped 1500–6000), so
+    // dragging it left/up grows the canvas exactly like dragging a rectangle.
     const size = initialStageSize(img.naturalWidth, img.naturalHeight);
     hooks.applyZoom(1, 0, 0);
     hooks.setStageSize(size.width, size.height);
@@ -83,19 +83,34 @@ export function initPersistence(ctx: EditorContext): void {
     layer.add(node as Konva.Shape);
     tr.moveToTop();
     hooks.fitCanvas();
+    hooks.centerInViewport();
   }
 
   function markActive(file: string): void {
     flowEl.querySelectorAll<HTMLImageElement>('img').forEach((img) => img.classList.toggle('active', img.title === file));
   }
 
+  /** On open: a remembered view wins; a first open centres in the viewport
+   *  (loadBaseImage already centred the fresh-load paths). */
+  function applyOpenView(file: string): void {
+    const view = state.viewByFile.get(file);
+    if (view) hooks.restoreView(view);
+    else hooks.centerInViewport();
+  }
+
   async function openFile(file: string, viaBrowser = false): Promise<void> {
+    // Opening is not selecting: a leftover flow selection would hijack
+    // Ctrl+C (and Delete/Enter) into flow operations on the opened file.
+    clearFlowSelection();
     state.viaBrowser = viaBrowser;
     const gen = ++state.openGeneration;
     const isStale = (): boolean => gen !== state.openGeneration;
     undoStack.clear();
     refreshUndoButtons();
-    if (state.currentFile) state.stateByFile.set(state.currentFile, hooks.serialize());
+    if (state.currentFile) {
+      state.stateByFile.set(state.currentFile, hooks.serialize());
+      state.viewByFile.set(state.currentFile, hooks.captureView());
+    }
     state.currentFile = file;
     document.title = `TinyShot Editor — ${file.split(/[\\/]/).pop() ?? file}`;
     markActive(file);
@@ -104,6 +119,7 @@ export function initPersistence(ctx: EditorContext): void {
     const saved = state.stateByFile.get(file);
     if (saved) {
       await hooks.restore(saved, isStale);
+      if (!isStale()) applyOpenView(file);
       return;
     }
     // Durable scene first: rebuilds separate, interactable nodes on relaunch.
@@ -119,11 +135,13 @@ export function initPersistence(ctx: EditorContext): void {
         notice.textContent = `Canvas written by TinyShot ${parsed.writtenVersion} is not compatible with ${state.appVersion}. The original screenshot was opened; the old canvas was preserved as *_canvas.${parsed.writtenVersion}.json / .png.`;
         notice.hidden = false;
         await loadBaseImage(await window.tinyshot.readOriginal(file), isStale, file);
+        if (!isStale()) applyOpenView(file);
         return;
       }
       if (parsed.status === 'ok' && parsed.items.length) {
-        state.stateByFile.set(file, parsed.items);
-        await hooks.restore(parsed.items, isStale);
+        state.stateByFile.set(file, { items: parsed.items, stageWidth: parsed.stageWidth ?? 0, stageHeight: parsed.stageHeight ?? 0 });
+        await hooks.restore(state.stateByFile.get(file)!, isStale);
+        if (!isStale()) applyOpenView(file);
         return;
       }
       // corrupt / empty: fall through to the flattened canvas
@@ -131,12 +149,14 @@ export function initPersistence(ctx: EditorContext): void {
     if (isStale()) return;
     // Edited canvas if one exists, else the pristine original (ref-able).
     await loadBaseImage(await window.tinyshot.loadBase(file), isStale, (await window.tinyshot.hasCanvas(file)) ? undefined : file);
+    if (!isStale()) applyOpenView(file);
   }
 
   /** Stash the current canvas, drop the canvas file, and show the original. */
   async function revertToOriginal(file: string): Promise<void> {
     if (file !== state.currentFile) await openFile(file);
-    await window.tinyshot.stashCanvas({ file, json: encodeCanvas(hooks.serialize(), state.appVersion) });
+    const snap = hooks.serialize();
+    await window.tinyshot.stashCanvas({ file, json: encodeCanvas(snap.items, state.appVersion, { stage: { width: snap.stageWidth, height: snap.stageHeight } }) });
     await window.tinyshot.deleteCanvas(file);
     state.stateByFile.delete(file);
     await loadBaseImage(await window.tinyshot.readOriginal(file), () => false, file);
@@ -152,9 +172,9 @@ export function initPersistence(ctx: EditorContext): void {
     if (file !== state.currentFile) await openFile(file);
     const parsed = parseCanvas(json, state.appVersion);
     if (parsed.status !== 'ok') { await window.tinyshot.clearStash(file); return; }
-    const items = parsed.items;
-    state.stateByFile.set(file, items);
-    await hooks.restore(items);
+    const snapshot = { items: parsed.items, stageWidth: parsed.stageWidth ?? 0, stageHeight: parsed.stageHeight ?? 0 };
+    state.stateByFile.set(file, snapshot);
+    await hooks.restore(snapshot);
     undoStack.clear();
     refreshUndoButtons();
     await window.tinyshot.clearStash(file);
@@ -165,6 +185,7 @@ export function initPersistence(ctx: EditorContext): void {
   async function deleteToScrap(file: string): Promise<void> {
     await window.tinyshot.scrap(file);
     state.stateByFile.delete(file);
+    state.viewByFile.delete(file);
     if (file === state.currentFile) {
       const remaining = await window.tinyshot.listRecent(100);
       if (remaining.length) await openFile(remaining[0]);
@@ -203,9 +224,18 @@ export function initPersistence(ctx: EditorContext): void {
     }
     paintFlowSelection();
   }
-  function copyFlowSelection(): void {
+  function clearFlowSelection(): void {
+    flowSelected.clear();
+    flowAnchor = null;
+    paintFlowSelection();
+  }
+  async function copyFlowSelection(mode: 'canvas' | 'original' = 'canvas'): Promise<void> {
     const files = flowSelectedFiles();
-    if (files.length) void window.tinyshot.copyFiles(files);
+    if (!files.length) return;
+    // Main copies from disk (_canvas.png + scene), so flush the live canvas
+    // first or an unsaved current file would still copy its stale canvas.
+    if (mode === 'canvas' && files.includes(state.currentFile)) await hooks.saveCurrent();
+    await window.tinyshot.copyFiles(files, mode);
   }
   async function openFlowSelected(): Promise<void> {
     const first = flowSelectedFiles()[0];
@@ -238,7 +268,8 @@ export function initPersistence(ctx: EditorContext): void {
       menu.appendChild(b);
     };
     add('Open', () => openFile(targets[0]));
-    add(`Copy${targets.length > 1 ? ` (${targets.length})` : ''}  (Ctrl+C)`, async () => { copyFlowSelection(); });
+    add(`Copy${targets.length > 1 ? ` (${targets.length})` : ''}  (Ctrl+C)`, async () => { await copyFlowSelection('canvas'); });
+    add(`Copy original${targets.length > 1 ? ` (${targets.length})` : ''}`, async () => { await copyFlowSelection('original'); });
     if (await window.tinyshot.hasStash(file)) add('Restore canvas', () => restoreStashed(file));
     add('Revert to original', () => revertToOriginal(file));
     add(targets.length > 1 ? `Delete ${targets.length}…` : 'Delete…', async () => {
@@ -260,8 +291,10 @@ export function initPersistence(ctx: EditorContext): void {
     img.style.height = `${size}px`;
     img.style.width = `${Math.round(size * 16 / 9)}px`;
     img.classList.toggle('active', file === state.currentFile);
-    img.addEventListener('click', (e) => selectFlow(file, e));
-    img.addEventListener('dblclick', () => void openFile(file));
+    img.addEventListener('click', (e) => {
+      selectFlow(file, e);
+      if (!e.ctrlKey && !e.metaKey && !e.shiftKey) void openFile(file);
+    });
     img.addEventListener('contextmenu', (e) => {
       e.preventDefault();
       if (!flowSelected.has(file)) selectFlow(file, e);
@@ -312,6 +345,7 @@ export function initPersistence(ctx: EditorContext): void {
   hooks.refreshFlow = refreshFlow;
   hooks.showFlowMenu = showFlowMenu;
   hooks.flowSelectedFiles = flowSelectedFiles;
+  hooks.clearFlowSelection = clearFlowSelection;
   hooks.copyFlowSelection = copyFlowSelection;
   hooks.openFlowSelected = openFlowSelected;
   hooks.deleteFlowSelected = deleteFlowSelected;

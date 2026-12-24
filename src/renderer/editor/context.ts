@@ -2,21 +2,33 @@ import type Konva from 'konva';
 import type { Settings } from '../shared/settings.js';
 import type { Rect } from '../shared/geometry.js';
 import { UndoStack } from '../shared/undoStack.js';
-import type { ImageRef, Kind, Serialized, Tool } from './types.js';
+import type { ImageRef, Kind, SceneSnapshot, Serialized, Tool } from './types.js';
 
 /** Konva ships UMD only; loaded via <script src="konva.js"> before this module. */
 export const KonvaGlobal = (window as unknown as { Konva: typeof Konva }).Konva;
 
+/** Pan + zoom as left on a file: stage scale/position plus wrap scroll
+ *  (pan is scroll, not stage.position — see viewport.ts). */
+export interface ViewState {
+  scale: number;
+  x: number;
+  y: number;
+  scrollLeft: number;
+  scrollTop: number;
+}
+
 export interface EditorState {
   tool: Tool;
   currentFile: string;
+  /** Last pan/zoom per file, restored when switching back to it in the flow. */
+  viewByFile: Map<string, ViewState>;
   /** True only while the open file arrived via `browser:open`; cleared by any other open. */
   viaBrowser: boolean;
   baseImage: HTMLImageElement | null;
   settings: Settings | null;
   /** Running app semver, fetched at init; stamped into every canvas written. */
   appVersion: string;
-  stateByFile: Map<string, Serialized[]>;
+  stateByFile: Map<string, SceneSnapshot>;
   clipboardMem: { dataUrl: string; payload?: string } | null;
   dragStart: { x: number; y: number } | null;
   preview: Konva.Node | null;
@@ -30,10 +42,10 @@ export interface EditorState {
 }
 
 export interface Hooks {
-  serialize(): Serialized[];
+  serialize(): SceneSnapshot;
   serializeNodes(nodes: Konva.Node[]): Serialized[];
-  restore(items: Serialized[], isStale?: () => boolean): Promise<void>;
-  rebuild(s: Serialized, isStale?: () => boolean): Promise<Konva.Node | null>;
+  restore(snapshot: SceneSnapshot, isStale?: () => boolean): Promise<void>;
+  rebuild(s: Serialized, isStale?: () => boolean, preserveStage?: boolean): Promise<Konva.Node | null>;
   wire(node: Konva.Node): void;
   makeNode(kind: Kind, r: Rect): Konva.Node;
   startTextEdit(r: Rect): void;
@@ -56,6 +68,9 @@ export interface Hooks {
   applyZoom(scale: number, x: number, y: number): void;
   fitZoom(): void;
   actualSize(): void;
+  captureView(): ViewState;
+  restoreView(view: ViewState): void;
+  centerInViewport(): void;
   exportDataUrl(crop?: Rect): string;
   pushUndo(): void;
   undo(): Promise<void>;
@@ -74,7 +89,8 @@ export interface Hooks {
   refreshFlow(): Promise<void>;
   showFlowMenu(file: string, x: number, y: number): Promise<void>;
   flowSelectedFiles(): string[];
-  copyFlowSelection(): void;
+  clearFlowSelection(): void;
+  copyFlowSelection(mode?: 'canvas' | 'original'): Promise<void>;
   openFlowSelected(): Promise<void>;
   deleteFlowSelected(): Promise<void>;
   parsePayload(json: string, currentVersion: string): Serialized[] | null;
@@ -95,7 +111,7 @@ export interface EditorContext {
   wrap: HTMLElement;
   flowEl: HTMLElement;
   state: EditorState;
-  undoStack: UndoStack<Serialized[]>;
+  undoStack: UndoStack<SceneSnapshot>;
   hooks: Hooks;
 }
 
@@ -123,12 +139,12 @@ export function createContext(): EditorContext {
     flowEl: document.getElementById('flow') as HTMLElement,
     state: {
       tool: 'select', currentFile: '', viaBrowser: false, baseImage: null, settings: null, appVersion: '0.1.0',
-      stateByFile: new Map(), clipboardMem: null,
+      stateByFile: new Map(), viewByFile: new Map(), clipboardMem: null,
       dragStart: null, preview: null, suppressClick: false, openGeneration: 0,
       saveQueue: Promise.resolve(), autoSaveTimer: null,
       selStart: null, selPreview: null, lastShape: 'rect',
     },
-    undoStack: new UndoStack<Serialized[]>(100),
+    undoStack: new UndoStack<SceneSnapshot>(100),
     hooks: {} as Hooks,
   };
 }

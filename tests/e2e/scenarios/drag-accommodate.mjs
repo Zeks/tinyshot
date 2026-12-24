@@ -2,7 +2,7 @@ import assert from 'node:assert';
 import { captureAndOpen, key, stageDrag, wait } from '../harness.mjs';
 
 // The canvas is rooted to an invisible center anchor: the screenshot opens
-// centered in a stage at least 3x its size, and dragging ANY element (the
+// centered in a stage 1.5x its size (clamped to >=1500), and dragging ANY element (the
 // screenshot included) grows the stage symmetrically around the anchor, so
 // the anchor stays at the stage center and nothing is pinned or clipped.
 // Ctrl+C crops to the live-element bounding box (anchor excluded).
@@ -15,17 +15,17 @@ export default async function () {
     assert.equal(a.anchor.y, a.stageH / 2, `anchor must stay at the stage center vertically (${what}), got ${a.anchor.y} in ${a.stageH}`);
   };
 
-  // Initial: screenshot centered in a 3x stage, anchor at the center.
+  // Initial: screenshot centered in a 1.5x (floored at 1500) stage, anchor at the center.
   let a = JSON.parse(await all());
-  assert.deepEqual(a.nodes, [{ kind: 'base', x: 400, y: 200 }], 'screenshot must open centered');
-  assert.deepEqual({ stageW: a.stageW, stageH: a.stageH }, { stageW: 1200, stageH: 600 }, 'stage must be at least 3x the screenshot');
+  assert.deepEqual(a.nodes, [{ kind: 'base', x: 550, y: 650 }], 'screenshot must open centered');
+  assert.deepEqual({ stageW: a.stageW, stageH: a.stageH }, { stageW: 1500, stageH: 1500 }, 'stage must be 1.5x the screenshot, floored at 1500');
   assertAnchored(a, 'initial');
 
   // Drag the BASE itself right/down past the stage edge: it must follow the
   // pointer (no pinning), the stage must grow live, and the anchor must stay
   // centered. Grab at base offset (100, 50).
-  await ev('mousedown', 500, 250);
-  for (const [mx, my] of [[700, 400], [900, 550], [1050, 650]]) {
+  await ev('mousedown', 650, 700); // base (550,650) + offset (100, 50)
+  for (const [mx, my] of [[850, 900], [1250, 1300], [1550, 1600]]) {
     await ev('mousemove', mx, my);
     await wait(150);
     a = JSON.parse(await all());
@@ -34,10 +34,10 @@ export default async function () {
     assert.ok(a.stageW >= base.x + 400 + 20 && a.stageH >= base.y + 200 + 20, `stage must contain the base live, got ${a.stageW}x${a.stageH} for base (${base.x},${base.y}) at move (${mx},${my})`);
     assertAnchored(a, `base drag to (${mx},${my})`);
   }
-  await ev('mouseup', 1050, 650);
+  await ev('mouseup', 1550, 1600);
   await wait(300);
   a = JSON.parse(await all());
-  assert.ok(a.stageW > 1200 && a.stageH > 600, `stage must keep the growth after release, got ${a.stageW}x${a.stageH}`);
+  assert.ok(a.stageW > 1500 && a.stageH > 1500, `stage must keep the growth after release, got ${a.stageW}x${a.stageH}`);
   assertAnchored(a, 'after base right/down release');
 
   // Drag the base back left/up past the stage origin, gradually: the base

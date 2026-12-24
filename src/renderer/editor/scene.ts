@@ -1,7 +1,7 @@
 ﻿import type Konva from 'konva';
 import { initialStageSize, type Rect } from '../shared/geometry.js';
 import { KonvaGlobal, type EditorContext } from './context.js';
-import { getRef, kindOf, loadImage, setRef, tag, type Kind, type Serialized } from './types.js';
+import { getRef, kindOf, loadImage, setRef, tag, type Kind, type SceneSnapshot, type Serialized } from './types.js';
 
 export function checkerboard(): string {
   const c = document.createElement('canvas');
@@ -75,7 +75,7 @@ export function initScene(ctx: EditorContext): void {
     });
   }
 
-  async function rebuild(s: Serialized, isStale: () => boolean = () => false): Promise<Konva.Node | null> {
+  async function rebuild(s: Serialized, isStale: () => boolean = () => false, preserveStage = false): Promise<Konva.Node | null> {
     let node: Konva.Node | null = null;
     if ((s.kind === 'base' || s.kind === 'paste') && s.ref) {
       // Reference: screenshots first, then the scrapheap; missing everywhere
@@ -121,33 +121,58 @@ export function initScene(ctx: EditorContext): void {
     hooks.wire(node);
     layer.add(node as Konva.Shape);
     tr.moveToTop();
-    if (s.kind === 'base') {
-      // Reopen the screenshot centered in a 3x stage, as loadBaseImage does,
-      // so fitCanvas below does not grow the leftover 800x600 stage and
-      // shift every restored node by the overflow.
+    if (s.kind === 'base' && !preserveStage) {
+      // Reopen the screenshot centered in a 1.5x (clamped 1500–6000) stage, as loadBaseImage does,
+      // so restore's fitCanvas does not grow the leftover 800x600 stage and
+      // shift every restored node by the overflow. A restore with a known
+      // stage size already set it (and the anchor) before the loop.
       const size = initialStageSize(s.width * (s.scaleX || 1), s.height * (s.scaleY || 1));
       hooks.setStageSize(size.width, size.height);
       center.position({ x: size.width / 2, y: size.height / 2 });
     }
     layer.batchDraw();
-    hooks.fitCanvas();
     return node;
   }
 
-  async function restore(items: Serialized[], isStale: () => boolean = () => false): Promise<void> {
+  async function restore(snapshot: SceneSnapshot, isStale: () => boolean = () => false): Promise<void> {
+    const { items, stageWidth, stageHeight } = snapshot;
+    const hasStage = stageWidth > 0 && stageHeight > 0;
     layer.children.filter((n: Konva.Node) => n !== tr).forEach((n: Konva.Node) => n.destroy());
     tr.nodes([]);
+    // Rebuild the exact stage the coords were taken in (anchor at its
+    // center), before any node lands: resetting to the initial size and
+    // re-fitting would shift every node by the overflow again.
+    if (hasStage) {
+      hooks.setStageSize(stageWidth, stageHeight);
+      // Center from the *actual* coord size, not the serialized one:
+      // setStageSize rounds the container to integer display px, so
+      // stageWidth/2 can differ from coordSize()/2 by a fraction and
+      // fitCanvas would shift every node by that fraction each restore.
+      const cs = hooks.coordSize();
+      center.position({ x: cs.width / 2, y: cs.height / 2 });
+    }
     // Sequential: async rebuilds (base/paste/blur) must land in z-order,
     // or the base image loads last and covers everything drawn beneath it.
     for (const s of items) {
       if (isStale()) return; // a newer openFile superseded this restore
-      await rebuild(s, isStale);
+      await rebuild(s, isStale, hasStage);
       if (isStale()) return; // rebuild's async load landed after a newer open
     }
+    // Fit once, with every node placed: fitting per node lets the base alone
+    // grow/shift the stage, then the next node lands at its unshifted
+    // serialized position and the relative positions are lost. With a known
+    // stage size this is a no-op guard; legacy snapshots without one grow
+    // once here, and the next serialize captures the grown size.
+    hooks.fitCanvas();
     layer.batchDraw();
   }
 
-  hooks.serialize = () => serializeNodes(layer.children.filter((n) => n !== tr));
+  hooks.serialize = (): SceneSnapshot => ({
+    items: serializeNodes(layer.children.filter((n) => n !== tr)),
+    // Stage size in stage coords (container size / zoom).
+    stageWidth: stage.width() / stage.scaleX(),
+    stageHeight: stage.height() / stage.scaleY(),
+  });
   hooks.serializeNodes = serializeNodes;
   hooks.restore = restore;
   hooks.rebuild = rebuild;

@@ -38,6 +38,15 @@ export interface ParsedCanvasEnvelope {
   format: number;
   /** Raw items; sanitizing into Serialized[] is the renderer's job. */
   items: unknown[];
+  /** Stage size in stage coords when written, if present and sane. */
+  stage?: { width: number; height: number };
+}
+
+function sanitizeStage(v: unknown): { width: number; height: number } | undefined {
+  if (!v || typeof v !== 'object') return undefined;
+  const s = v as Record<string, unknown>;
+  const ok = (n: unknown): n is number => typeof n === 'number' && Number.isFinite(n) && n > 0 && n <= 100000;
+  return ok(s.width) && ok(s.height) ? { width: s.width, height: s.height } : undefined;
 }
 
 /** Parse a durable scene / stash / clipboard payload. Never throws. */
@@ -57,8 +66,9 @@ export function parseCanvasEnvelope(json: string, currentVersion: unknown): Pars
   if (!Array.isArray(items)) return corrupt;
   const writtenVersion = parseSemVer(obj.appVersion) ? (obj.appVersion as string).trim() : null;
   const format = typeof obj.format === 'number' ? obj.format : typeof obj.v === 'number' ? obj.v : 1;
+  const stage = sanitizeStage(obj.stage);
   if (isBreakingVersion(writtenVersion, currentVersion)) {
-    return { status: 'breaking', writtenVersion, format, items };
+    return { status: 'breaking', writtenVersion, format, items, stage };
   }
-  return { status: 'ok', writtenVersion, format, items };
+  return { status: 'ok', writtenVersion, format, items, stage };
 }

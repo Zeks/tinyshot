@@ -40,7 +40,7 @@ export interface TinyshotApi {
   browserReveal(file: string): Promise<void>;
   browserCopyPath(file: string): Promise<void>;
   browserDeletePermanently(file: string): Promise<void>;
-  copyFiles(files: string[]): Promise<void>;
+  copyFiles(files: string[], mode?: 'canvas' | 'original'): Promise<void>;
   onOverlayInit(cb: (args: { origin: { x: number; y: number }; dataUrl: string | null; cursor: { x: number; y: number } | null; cursorPng: string | null; cursorHotspot: { x: number; y: number }; cursorSize: { width: number; height: number }; cursorScaleFactor: number; cursorType: string; cursorMono: boolean; scaleFactor: number; withCursor: boolean }) => void): void;
   overlayMouse(type: string, x: number, y: number): void;
   onOverlayMouse(cb: (msg: { type: string; x: number; y: number }) => void): void;
@@ -88,7 +88,7 @@ const api: TinyshotApi = {
   browserReveal: (file) => ipcRenderer.invoke('browser:reveal', file),
   browserCopyPath: (file) => ipcRenderer.invoke('browser:copyPath', file),
   browserDeletePermanently: (file) => ipcRenderer.invoke('browser:deletePermanently', file),
-  copyFiles: (files) => ipcRenderer.invoke('editor:copyFiles', files),
+  copyFiles: (files, mode = 'canvas') => ipcRenderer.invoke('editor:copyFiles', files, mode),
   onOverlayInit: (cb) => ipcRenderer.on('overlay:init', (_e, args) => cb(args)),
   overlayMouse: (type, x, y) => ipcRenderer.send('overlay:mouse', { type, x, y }),
   onOverlayMouse: (cb) => ipcRenderer.on('overlay:mouse', (_e, msg) => cb(msg)),

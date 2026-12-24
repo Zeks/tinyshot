@@ -7,7 +7,7 @@ import { initPersistence } from './persistence.js';
 import { initClipboard } from './clipboard.js';
 
 const ctx = createContext();
-const { tr, state, hooks } = ctx;
+const { tr, state, hooks, layer } = ctx;
 
 initScene(ctx);
 initViewport(ctx);
@@ -46,9 +46,16 @@ flowSize.addEventListener('input', () => {
 // thumbnails, Delete scraps them — the usual hotkeys, naturally.
 window.addEventListener('keydown', (e) => {
   if ((e.target as HTMLElement).tagName === 'INPUT' || (e.target as HTMLElement).tagName === 'TEXTAREA') return;
+  // Ctrl+A drops any flow selection and selects every live canvas node.
+  if ((e.ctrlKey || e.metaKey) && e.code === 'KeyA') {
+    e.preventDefault();
+    hooks.clearFlowSelection();
+    tr.nodes(layer.children.filter((n) => n !== tr && (n as Konva.Node & { tinyshotKind?: string }).tinyshotKind) as Konva.Shape[]);
+    return;
+  }
   if (hooks.flowSelectedFiles().length) {
     if (e.key === 'Enter') { e.preventDefault(); void hooks.openFlowSelected(); return; }
-    if ((e.ctrlKey || e.metaKey) && e.code === 'KeyC') { e.preventDefault(); hooks.copyFlowSelection(); return; }
+    if ((e.ctrlKey || e.metaKey) && e.code === 'KeyC') { e.preventDefault(); void hooks.copyFlowSelection(); return; }
     if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); void hooks.deleteFlowSelected(); return; }
   }
   if (e.key === 'Delete' || e.key === 'Backspace') {
@@ -98,5 +105,9 @@ window.tinyshot.onEditorInit(async (args) => {
   flowSize.value = String(state.settings.flowThumbSize);
   await hooks.openFile(args.file, args.viaBrowser);
   await hooks.refreshFlow();
+  // openFile centred before the flow strip was laid out, which shrank the
+  // wrap and drifted the centre; re-centre a first open now that it has
+  // settled (a remembered view, if any, already won in openFile).
+  if (state.currentFile && !state.viewByFile.has(state.currentFile)) hooks.centerInViewport();
 });
 

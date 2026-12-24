@@ -61,6 +61,9 @@ export interface ParsedCanvas {
   status: 'ok' | 'breaking' | 'corrupt';
   writtenVersion: string | null;
   items: Serialized[];
+  /** Stage size in stage coords, if the scene carried one (legacy: absent). */
+  stageWidth?: number;
+  stageHeight?: number;
 }
 
 /** Parse + sanitize a scene/stash/clipboard payload against the running app version. */
@@ -71,7 +74,7 @@ export function parseCanvas(json: string, currentVersion: string): ParsedCanvas 
     const item = sanitizeItem(raw);
     if (item) items.push(item);
   }
-  return { status: env.status, writtenVersion: env.writtenVersion, items };
+  return { status: env.status, writtenVersion: env.writtenVersion, items, stageWidth: env.stage?.width, stageHeight: env.stage?.height };
 }
 
 /** Write the current envelope. `extra` (e.g. clipboard uuid) rides alongside items. */
