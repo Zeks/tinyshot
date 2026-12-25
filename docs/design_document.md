@@ -121,6 +121,7 @@ and `persistence.ts`; collage paste in `clipboard.ts`.
 | Q62 | Overlay covers full display bounds, not work area | Decided (2026-12-25) |
 | Q63 | Scrollwheel over the flow scrolls the flow horizontally | Decided (2026-12-25) |
 | Q64 | Context menus are native OS menus (Menu.popup) | Decided (2026-12-25) |
+| Q65 | Canvas element right-click context menu; Copy = ref + actions | Decided (2026-12-25) |
 
 ---
 
@@ -407,6 +408,26 @@ comes back over `editor:flowMenuAction` / `browser:menuAction` and
 runs in the renderer, where the flow/browser state lives. Labels are
 unchanged (Q46/Q47).
 
+### Q65 — Canvas element right-click context menu (Decided 2026-12-25)
+**Decision:** right-clicking a canvas element pops a native OS menu
+(`Menu.popup`, Q64) at the raw click, via IPC `editor:canvasMenu` /
+`editor:canvasMenuAction` (`src/main/contextMenus.ts:showCanvasContextMenu`,
+`src/renderer/editor/canvasMenu.ts`). Right-click selects the element
+(keeping an existing multi-selection); the menu is
+Cut, Copy, Paste, Duplicate, Delete, Bring to Front, Send to Back,
+Undo, Redo. Right-clicking empty canvas clears the selection and pops
+Paste, Select All, Undo, Redo, Fit to Window, Actual Size instead.
+**Copy** delegates to the same `copySelection()` as `Ctrl+C` (Q12/Q39):
+it stores only a reference payload — `base` demoted to `paste` with
+`ref: refOf(currentFile)` — plus the actions applied to it, never
+pixels, so paste rebuilds by reference. Cut is Copy then Delete;
+Duplicate re-serializes the selection with the same `base`→`paste`
+demotion, offset by (+20, +20). Bring to Front / Send to Back reorder
+the selection within the layer (preserving its relative order; the
+Transformer always stays topmost). Paste anchors at the right-click
+stage position. `Ctrl+X` (Cut) and `Ctrl+D` (Duplicate) hotkeys were
+added alongside.
+
 ### Q25 — External pastes become uploads
 **Decision:** a paste with no usable TinyShot meta (external app, breaking
 Major, or `Ctrl+Shift+V`) is converted in main via `editor:saveUpload`:
@@ -617,7 +638,7 @@ so the Russian layout works.
 
 ## 11. What is *not* decided (do not invent)
 
-No line/freehand/highlighter tools, no rotation, no layer-order controls,
+No line/freehand/highlighter tools, no rotation,
 no brush erase, no installer/auto-update, no macOS, no Linux behaviour,
 no text font family/size beyond "font = dragged height", no minimum
 rectangle beyond the code's 2×2px, no multi-editor windows.

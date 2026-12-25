@@ -38,6 +38,8 @@ export interface EditorState {
   autoSaveTimer: ReturnType<typeof setTimeout> | null;
   selStart: { x: number; y: number } | null;
   selPreview: Konva.Node | null;
+  /** Stage coords of the last canvas right-click (paste anchor for its menu). */
+  canvasMenuAnchor: { x: number; y: number } | null;
   lastShape: 'rect' | 'ellipse';
 }
 
@@ -101,6 +103,14 @@ export interface Hooks {
   appendItems(items: Serialized[], anchor: { x: number; y: number }): Promise<void>;
   copySelection(): void;
   pasteAtPointer(shiftKey: boolean): void;
+  pasteAt(anchor: { x: number; y: number }, shiftKey: boolean): void;
+  cutSelection(): void;
+  duplicateSelection(): void;
+  deleteSelection(): void;
+  bringToFront(): void;
+  sendToBack(): void;
+  selectAll(): void;
+  showCanvasMenu(target: Konva.Node | null, x: number, y: number): void;
 }
 
 export interface EditorContext {
@@ -146,7 +156,7 @@ export function createContext(): EditorContext {
       stateByFile: new Map(), viewByFile: new Map(), clipboardMem: null,
       dragStart: null, preview: null, suppressClick: false, openGeneration: 0,
       saveQueue: Promise.resolve(), autoSaveTimer: null,
-      selStart: null, selPreview: null, lastShape: 'rect',
+      selStart: null, selPreview: null, lastShape: 'rect', canvasMenuAnchor: null,
     },
     undoStack: new UndoStack<SceneSnapshot>(100),
     hooks: {} as Hooks,

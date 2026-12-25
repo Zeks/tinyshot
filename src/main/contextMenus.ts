@@ -4,7 +4,7 @@ import { BrowserWindow, Menu } from 'electron';
 // the window, so they are never cut off by it and never need flipping or
 // clamping — the OS positions them. Renderer DOM menus were cut off at
 // the window edge (Q64).
-export interface LastContextMenu { kind: 'flow' | 'browser'; x: number; y: number; labels: string[] }
+export interface LastContextMenu { kind: 'flow' | 'browser' | 'canvas'; x: number; y: number; labels: string[] }
 let lastContextMenuValue: LastContextMenu | null = null;
 export function getLastContextMenu(): LastContextMenu | null { return lastContextMenuValue; }
 let lastMenuItems: Electron.MenuItemConstructorOptions[] = [];
@@ -28,6 +28,41 @@ export function showFlowContextMenu(win: BrowserWindow, args: FlowMenuArgs): voi
     { label: targets.length > 1 ? `Delete ${targets.length}…` : 'Delete…', click: () => send('delete') },
   ];
   lastContextMenuValue = { kind: 'flow', x: args.x, y: args.y, labels: items.map((i) => i.label ?? '') };
+  lastMenuItems = items;
+  Menu.buildFromTemplate(items).popup({ window: win, x: args.x, y: args.y });
+}
+
+export interface CanvasMenuArgs { x: number; y: number; count: number }
+export type CanvasMenuAction = 'cut' | 'copy' | 'paste' | 'duplicate' | 'delete' | 'bring-front' | 'send-back' | 'select-all' | 'undo' | 'redo' | 'fit' | 'actual-size';
+
+export function showCanvasContextMenu(win: BrowserWindow, args: CanvasMenuArgs): void {
+  const send = (action: CanvasMenuAction): void => win.webContents.send('editor:canvasMenuAction', { action, x: args.x, y: args.y });
+  const sep: Electron.MenuItemConstructorOptions = { type: 'separator' };
+  const items: Electron.MenuItemConstructorOptions[] = args.count > 0
+    ? [
+      { label: 'Cut  (Ctrl+X)', click: () => send('cut') },
+      { label: `Copy${args.count > 1 ? ` (${args.count})` : ''}  (Ctrl+C)`, click: () => send('copy') },
+      { label: 'Paste  (Ctrl+V)', click: () => send('paste') },
+      { label: 'Duplicate', click: () => send('duplicate') },
+      { label: 'Delete', click: () => send('delete') },
+      sep,
+      { label: 'Bring to Front', click: () => send('bring-front') },
+      { label: 'Send to Back', click: () => send('send-back') },
+      sep,
+      { label: 'Undo  (Ctrl+Z)', click: () => send('undo') },
+      { label: 'Redo  (Ctrl+Y)', click: () => send('redo') },
+    ]
+    : [
+      { label: 'Paste  (Ctrl+V)', click: () => send('paste') },
+      { label: 'Select All  (Ctrl+A)', click: () => send('select-all') },
+      sep,
+      { label: 'Undo  (Ctrl+Z)', click: () => send('undo') },
+      { label: 'Redo  (Ctrl+Y)', click: () => send('redo') },
+      sep,
+      { label: 'Fit to Window  (Ctrl+0)', click: () => send('fit') },
+      { label: 'Actual Size  (Ctrl+1)', click: () => send('actual-size') },
+    ];
+  lastContextMenuValue = { kind: 'canvas', x: args.x, y: args.y, labels: items.map((i) => i.label ?? '') };
   lastMenuItems = items;
   Menu.buildFromTemplate(items).popup({ window: win, x: args.x, y: args.y });
 }

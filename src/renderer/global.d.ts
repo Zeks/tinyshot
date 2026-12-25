@@ -42,6 +42,8 @@ export interface TinyshotApi {
   copyFiles(files: string[], mode?: 'canvas' | 'original'): Promise<void>;
   flowMenu(args: { file: string; targets: string[]; x: number; y: number; hasStash: boolean }): Promise<void>;
   onFlowMenuAction(cb: (args: { action: string; file: string; targets: string[] }) => void): void;
+  canvasMenu(args: { x: number; y: number; count: number }): Promise<void>;
+  onCanvasMenuAction(cb: (args: { action: string; x: number; y: number }) => void): void;
   browserMenu(args: { file: string; targets: string[]; x: number; y: number; deletePermanently: boolean }): Promise<void>;
   onBrowserMenuAction(cb: (args: { action: string; file: string; targets: string[] }) => void): void;
   lastContextMenu(): Promise<{ kind: string; x: number; y: number; labels: string[] } | null>;

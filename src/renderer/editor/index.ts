@@ -5,6 +5,7 @@ import { initViewport } from './viewport.js';
 import { initTools } from './tools.js';
 import { initPersistence } from './persistence.js';
 import { initClipboard } from './clipboard.js';
+import { initCanvasMenu } from './canvasMenu.js';
 
 const ctx = createContext();
 const { tr, state, hooks, layer } = ctx;
@@ -14,6 +15,7 @@ initViewport(ctx);
 initTools(ctx);
 initPersistence(ctx);
 initClipboard(ctx);
+initCanvasMenu(ctx);
 
 // Colour swatch + stroke width readout.
 const swatchBar = document.querySelector<HTMLElement>('.swatchBar');
@@ -62,12 +64,7 @@ window.addEventListener('keydown', (e) => {
     if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); void hooks.deleteFlowSelected(); return; }
   }
   if (e.key === 'Delete' || e.key === 'Backspace') {
-    if (tr.nodes().length) hooks.pushUndo();
-    const sel = tr.nodes();
-    sel.forEach((n: Konva.Node) => n.destroy());
-    tr.nodes([]);
-    hooks.fitCanvas();
-    hooks.scheduleAutoSave();
+    hooks.deleteSelection();
   } else if ((e.ctrlKey || e.metaKey) && e.code === 'Digit0') {
     e.preventDefault();
     hooks.fitZoom();
@@ -80,8 +77,13 @@ window.addEventListener('keydown', (e) => {
   } else if ((e.ctrlKey || e.metaKey) && (e.code === 'KeyZ' && e.shiftKey || e.code === 'KeyY')) {
     e.preventDefault();
     void hooks.redo();
+  } else if ((e.ctrlKey || e.metaKey) && e.code === 'KeyX') {
+    hooks.cutSelection();
   } else if ((e.ctrlKey || e.metaKey) && e.code === 'KeyC') {
     hooks.copySelection();
+  } else if ((e.ctrlKey || e.metaKey) && e.code === 'KeyD') {
+    e.preventDefault();
+    hooks.duplicateSelection();
   } else if ((e.ctrlKey || e.metaKey) && e.code === 'KeyV') {
     e.preventDefault();
     hooks.pasteAtPointer(e.shiftKey);

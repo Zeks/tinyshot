@@ -141,3 +141,21 @@ double-click habit. Verified: 3 consecutive passes.
 **Cause:** `Menu.popup()` blocks the main process until the menu is dismissed, so any following `ipcRenderer.invoke` (e.g. `menu:last`) never resolves. The DOM menu it replaced was not modal.
 
 **Mitigation:** Dismiss the native popup with a CDP `Input.dispatchMouseEvent` click away before any further IPC (or activate an item via `menu:activate`).
+
+## 11. Transformer anchors intercept corner hits; synthetic `click` alone doesn't clear `suppressClick` (2026-12-25)
+
+**Symptom:** A synthetic `contextmenu` dispatched at a rect's top-left corner
+fired the stage handler (not the node's), and the first `contextmenu` after a
+`stageDrag` popped no menu at all (`lastContextMenu()` stayed `null`), even
+though a `click` dispatch at the same point had "selected" the node.
+
+**Cause:** `getIntersection` returns the topmost listening shape — the
+Transformer's corner anchor Rect sits exactly on the corner point, so the
+node never fires. Separately, Konva's `click` fires from `mouseup` with a
+`ClickStartShape` recorded at `mousedown`; a bare `click` dispatch runs no
+handler, so the post-draw `suppressClick` flag survived and the first
+`contextmenu` handler swallowed it (second dispatch worked).
+
+**Mitigation:** Hit stroke-only shapes at the top-edge midpoint (on the
+stroke, away from anchors), and clear `suppressClick` with a real
+`mousedown` + `mouseup` + `click` sequence, not a bare `click`.

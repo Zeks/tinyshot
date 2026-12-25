@@ -52,7 +52,10 @@ export function initClipboard(ctx: EditorContext): void {
   }
 
   function pasteAtPointer(shiftKey: boolean): void {
-    const p = hooks.pointerPos();
+    pasteAt(hooks.pointerPos(), shiftKey);
+  }
+
+  function pasteAt(p: { x: number; y: number }, shiftKey: boolean): void {
     const forcePixels = shiftKey; // Ctrl+Shift+V ignores the chunk
     void window.tinyshot.readClipboard().then((system) => {
       const clip = system.dataUrl || system.payload ? system : state.clipboardMem;
@@ -103,5 +106,6 @@ export function initClipboard(ctx: EditorContext): void {
   hooks.appendItems = appendItems;
   hooks.copySelection = copySelection;
   hooks.pasteAtPointer = pasteAtPointer;
+  hooks.pasteAt = pasteAt;
 }
 

@@ -43,6 +43,8 @@ export interface TinyshotApi {
   copyFiles(files: string[], mode?: 'canvas' | 'original'): Promise<void>;
   flowMenu(args: { file: string; targets: string[]; x: number; y: number; hasStash: boolean }): Promise<void>;
   onFlowMenuAction(cb: (args: { action: string; file: string; targets: string[] }) => void): void;
+  canvasMenu(args: { x: number; y: number; count: number }): Promise<void>;
+  onCanvasMenuAction(cb: (args: { action: string; x: number; y: number }) => void): void;
   browserMenu(args: { file: string; targets: string[]; x: number; y: number; deletePermanently: boolean }): Promise<void>;
   onBrowserMenuAction(cb: (args: { action: string; file: string; targets: string[] }) => void): void;
   lastContextMenu(): Promise<{ kind: string; x: number; y: number; labels: string[] } | null>;
@@ -97,6 +99,8 @@ const api: TinyshotApi = {
   copyFiles: (files, mode = 'canvas') => ipcRenderer.invoke('editor:copyFiles', files, mode),
   flowMenu: (args) => ipcRenderer.invoke('editor:flowMenu', args),
   onFlowMenuAction: (cb) => ipcRenderer.on('editor:flowMenuAction', (_e, args) => cb(args)),
+  canvasMenu: (args) => ipcRenderer.invoke('editor:canvasMenu', args),
+  onCanvasMenuAction: (cb) => ipcRenderer.on('editor:canvasMenuAction', (_e, args) => cb(args)),
   browserMenu: (args) => ipcRenderer.invoke('browser:menu', args),
   onBrowserMenuAction: (cb) => ipcRenderer.on('browser:menuAction', (_e, args) => cb(args)),
   lastContextMenu: () => ipcRenderer.invoke('menu:last'),
