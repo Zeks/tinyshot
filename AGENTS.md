@@ -4,6 +4,13 @@
 
 - **Do NOT run subagents.** Do all work in this session, directly. Never delegate to a child/explore/general agent.
 
+## npm security — mandatory (important)
+
+- **Read `docs/npm-security.md` before installing anything** — before any
+  `npm install`, `npm i`, dependency addition, or version upgrade. Follow
+  its rules (exact pins, committed lockfile, `ignore-scripts`, cooldown,
+  `npm ci` + `npm audit` gate), and update it when the install is done.
+
 ## Design document — mandatory (important)
 
 - The design document is `docs/design_document.md` (recreated from `docs/tinyshot-decisions.md` and the commits). **Read it before starting any work** — it records what was *decided*, not just what the code does.
