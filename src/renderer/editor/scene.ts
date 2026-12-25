@@ -124,6 +124,9 @@ export function initScene(ctx: EditorContext): void {
     if (s.opacity !== undefined) node.opacity(Math.min(1, Math.max(0, s.opacity)));
     hooks.wire(node);
     layer.add(node as Konva.Shape);
+    // setTool only kills dragging on nodes present at toggle time; a rebuilt
+    // node is born draggable:true, so re-kill it by the current tool.
+    node.draggable(state.tool === 'select');
     tr.moveToTop();
     if (s.kind === 'base' && !preserveStage) {
       // Reopen the screenshot centered in a 1.5x (clamped 1500–6000) stage, as loadBaseImage does,

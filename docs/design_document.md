@@ -129,6 +129,7 @@ and `persistence.ts`; collage paste in `clipboard.ts`.
 | Q70 | Hotkey-taken warning in the Settings status | Decided (2026-12-25) |
 | Q71 | Cursor toggle in Settings (default for captures) | Decided (2026-12-25) |
 | Q72 | NSIS installer asks for the screens folder, seeds `settings.json` | Decided (2026-12-25) |
+| Q74 | Draw-tool drag-kill is applied at node birth, not only at toggle | Decided (2026-12-25) |
 
 ---
 
@@ -189,6 +190,17 @@ for the per-machine seed and for reinstalls.
 **Evidence:** dev launch + `settings:save` via CDP wrote
 `%APPDATA%\tinyshot-dev\settings.json` (flowThumbSize 200) while
 `%APPDATA%\TinyShot\settings.json` was untouched.
+
+### Q74 — Draw-tool drag-kill survives canvas switch (Decided 2026-12-25)
+**Decision:** `setTool`'s drag-kill (`n.draggable(t === 'select')` on
+`layer.children`, Q7) is only a toggle-time snapshot: a canvas switch
+destroys and rebuilds every node with `draggable: true`, resurrecting
+dragging under a draw tool (a drag from inside the screenshot both drew
+an arrow and dragged it). So every node born after the toggle re-kills
+itself from the current `state.tool` at birth: `scene.ts` `rebuild()`,
+`persistence.ts` `loadBaseImage()`, and the pixel-paste path in
+`clipboard.ts` (`node.draggable(state.tool === 'select')`).
+**Evidence:** `tests/e2e/scenarios/draw-tool-survives-switch.mjs`.
 
 ### Q3 — Default hotkey
 **Decision:** `Ctrl+PrintScreen` (`ctrl+printscreen`), rebindable in Settings
