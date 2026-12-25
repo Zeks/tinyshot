@@ -235,35 +235,20 @@ function selectedFiles(): string[] {
   return files.filter((f) => selected.has(f));
 }
 
-let ctxMenu: HTMLDivElement | null = null;
-function closeCtxMenu(): void { ctxMenu?.remove(); ctxMenu = null; }
+// Native OS context menu (main pops it at the click), like the flow's:
+// never cut off by the window, never flipped. Actions come back as
+// browser:menuAction.
 function showContextMenu(file: string, x: number, y: number): void {
-  closeCtxMenu();
   const targets = selectedFiles();
-  const menu = document.createElement('div');
-  menu.className = 'ctxMenu';
-  menu.style.left = `${x}px`;
-  menu.style.top = `${y}px`;
-  const add = (label: string, fn: () => Promise<void>, danger = false): void => {
-    const b = document.createElement('button');
-    b.textContent = label;
-    if (danger) b.className = 'danger';
-    b.addEventListener('click', () => { closeCtxMenu(); void fn(); });
-    menu.appendChild(b);
-  };
-  add('Open', () => window.tinyshot.browserOpen(targets[0] ?? file));
-  add(`Copy${targets.length > 1 ? ` (${targets.length})` : ''}  (Ctrl+C)`, () => window.tinyshot.browserCopy(targets));
-  add('Reveal in Explorer', () => window.tinyshot.browserReveal(file));
-  add('Copy path', () => window.tinyshot.browserCopyPath(file));
-  const scrapped = targets.filter(isScrapPath);
-  add(scrapped.length ? (targets.length > 1 ? `Delete permanently ${targets.length}…` : 'Delete permanently…')
-    : (targets.length > 1 ? `Scrap ${targets.length}…` : 'Scrap…'),
-    () => deleteSelected(false), true);
-  document.body.appendChild(menu);
-  ctxMenu = menu;
+  void window.tinyshot.browserMenu({ file, targets, x, y, deletePermanently: targets.some(isScrapPath) });
 }
-document.addEventListener('click', closeCtxMenu);
-document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeCtxMenu(); });
+window.tinyshot.onBrowserMenuAction(async ({ action, file, targets }) => {
+  if (action === 'open') await window.tinyshot.browserOpen(targets[0] ?? file);
+  else if (action === 'copy') await window.tinyshot.browserCopy(targets);
+  else if (action === 'reveal') await window.tinyshot.browserReveal(file);
+  else if (action === 'copy-path') await window.tinyshot.browserCopyPath(file);
+  else if (action === 'delete') await deleteSelected(false);
+});
 
 /** Live files go to the scrapheap; already-scrapped ones are deleted
  *  permanently — Shift+Del skips the confirmation, anything else asks. */

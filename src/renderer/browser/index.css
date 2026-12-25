@@ -61,13 +61,6 @@ body { display: flex; flex-direction: column; overflow: hidden; background: #e8e
 .cell .name { font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   margin-top: 6px; padding: 0 2px; color: #3c4043; }
 
-.ctxMenu { position: fixed; z-index: 50; min-width: 200px; padding: 4px; display: flex; flex-direction: column;
-  background: #fff; border: 1px solid #bdc1c6; border-radius: 8px; box-shadow: 0 4px 16px rgba(0, 0, 0, 0.2); }
-.ctxMenu button { text-align: left; padding: 7px 10px; border: none; border-radius: 5px; background: transparent;
-  font: inherit; font-size: 13.5px; cursor: pointer; }
-.ctxMenu button:hover { background: #1a7f37; color: #fff; }
-.ctxMenu button.danger { color: #d33; }
-.ctxMenu button.danger:hover { background: #d33; color: #fff; }
 #empty { margin: 14px; padding: 32px; border: 2px dashed #bdc1c6; border-radius: 8px;
   background: #f5f5f5; color: #5f6368; text-align: center; }
 

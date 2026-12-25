@@ -119,6 +119,8 @@ and `persistence.ts`; collage paste in `clipboard.ts`.
 | Q60 | Initial placeholder stage 800×600 | Code-only |
 | Q61 | Fit zoom `max` of ratios — known defect | Code-only (defect) |
 | Q62 | Overlay covers full display bounds, not work area | Decided (2026-12-25) |
+| Q63 | Scrollwheel over the flow scrolls the flow horizontally | Decided (2026-12-25) |
+| Q64 | Context menus are native OS menus (Menu.popup) | Decided (2026-12-25) |
 
 ---
 
@@ -381,6 +383,29 @@ editor slider only mutates in-memory state — it is never saved (the
 Settings slider is, on Save). The open file's tile mirrors the live
 `Ctrl+C` crop, refreshed on every canvas action (120ms debounce)
 (`f6427e1`, `src/renderer/editor/persistence.ts:43-83`).
+
+### Q63 — Scrollwheel over the flow scrolls the flow (Decided 2026-12-25)
+**Decision:** the scrollwheel over the flow strip scrolls the flow
+horizontally. The flow is a single horizontal row (`overflow-x: auto`,
+`src/renderer/editor/index.css:70`), so a vertical wheel has no vertical
+overflow to consume and natively does nothing. A `wheel` listener on
+`#flow` (`src/renderer/editor/persistence.ts`) maps `deltaY` (plus any
+`deltaX`, so trackpad diagonals keep working) onto `scrollLeft`,
+normalising `deltaMode` 1 (lines → 16px) and 2 (pages → `clientWidth`),
+and `preventDefault()`s so the browser does not also try to scroll
+vertically. Wheel over the canvas is unchanged (`Ctrl`+wheel zooms, Q32).
+
+### Q64 — Context menus are native OS menus (Decided 2026-12-25)
+**Decision:** flow and browser right-click menus are native Windows
+menus, popped by main via Electron `Menu.popup({ window, x, y })` at
+the raw click (`src/main/contextMenus.ts`, IPC `editor:flowMenu` /
+`browser:menu`). Windows draws them above the window, so they are
+never cut off by it and never flip or clamp — no DOM menu, no
+positioning maths. The renderer sends the click, targets, and
+`hasStash` (flow) / `deletePermanently` (browser); the chosen action
+comes back over `editor:flowMenuAction` / `browser:menuAction` and
+runs in the renderer, where the flow/browser state lives. Labels are
+unchanged (Q46/Q47).
 
 ### Q25 — External pastes become uploads
 **Decision:** a paste with no usable TinyShot meta (external app, breaking

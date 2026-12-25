@@ -74,11 +74,5 @@ body { display: flex; flex-direction: column; overflow: hidden; }
 #flow img.active { border-color: #1a7f37; }
 #flow img.selected { border-color: #2f7de1; box-shadow: 0 0 0 2px #cfe3ff; }
 #flow img.active.selected { border-color: #2f7de1; }
-.flowMenu { position: fixed; z-index: 50; background: #fff; border: 1px solid #ccc; box-shadow: 0 4px 16px rgba(0,0,0,.2); padding: 4px; display: flex; flex-direction: column; min-width: 180px; }
-.flowMenu button { text-align: left; background: none; border: none; padding: 6px 10px; cursor: pointer; font-size: 13px; transition: background 0.12s ease, color 0.12s ease, transform 0.12s ease; }
-.flowMenu button:hover { background: #1a7f37; color: #fff; }
-.flowMenu button.danger { color: #d33; }
-.flowMenu button.danger:hover { background: #d33; color: #fff; }
-.flowMenu button:active { transform: scale(0.97); }
 #flowControls { display: flex; gap: 8px; align-items: center; padding: 4px 8px; }
 #flowControls input { flex: 1; }

@@ -125,3 +125,19 @@ handler fires on `dblclick`, so `openFile` never ran.
 
 **Mitigation:** Dispatch `click` — assert current behaviour, not the
 double-click habit. Verified: 3 consecutive passes.
+
+## 9. Top-level `await` in `evalJs` returns `undefined` (2026-12-25)
+
+**Symptom:** `JSON.parse(await ed.evalJs("JSON.stringify(await window.tinyshot.lastContextMenu())"))` failed with `"undefined" is not valid JSON`, and `await window.tinyshot.flowMenu(...); 'called'` returned `undefined` — even though the IPC call worked.
+
+**Cause:** With `returnByValue` + `awaitPromise`, a bare top-level `await` expression in `Runtime.evaluate` unwraps to `undefined` through this harness; only an expression returning a promise (IIFE / `.then()`) unwraps correctly.
+
+**Mitigation:** Wrap in `(async () => ... )()` (as `external-paste` already does).
+
+## 10. Native `Menu.popup()` is modal in main (2026-12-25)
+
+**Symptom:** `browser.mjs` hung forever after the right-click: the next `evalJs` never returned, the test never finished, and Electron had to be killed manually.
+
+**Cause:** `Menu.popup()` blocks the main process until the menu is dismissed, so any following `ipcRenderer.invoke` (e.g. `menu:last`) never resolves. The DOM menu it replaced was not modal.
+
+**Mitigation:** Dismiss the native popup with a CDP `Input.dispatchMouseEvent` click away before any further IPC (or activate an item via `menu:activate`).

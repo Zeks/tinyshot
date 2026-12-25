@@ -7,6 +7,17 @@ import { loadImage, refOf, setRef, tag } from './types.js';
 export function initPersistence(ctx: EditorContext): void {
   const { stage, layer, center, tr, state, undoStack, hooks, flowEl } = ctx;
 
+  // The flow is a single horizontal row (overflow-x: auto), so a vertical
+  // wheel has no vertical overflow to consume and does nothing natively.
+  // Map deltaY (plus any deltaX, so trackpad diagonals keep working) onto
+  // scrollLeft; deltaMode 1 is lines, 2 is pages.
+  flowEl.addEventListener('wheel', (e) => {
+    if (e.deltaY === 0) return;
+    e.preventDefault();
+    const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? flowEl.clientWidth : 1;
+    flowEl.scrollLeft += (e.deltaX + e.deltaY) * unit;
+  }, { passive: false });
+
   function pushUndo(): void {
     undoStack.push(hooks.serialize());
     refreshUndoButtons();
@@ -297,40 +308,25 @@ export function initPersistence(ctx: EditorContext): void {
     paintFlowSelection();
   }
 
-  let flowMenu: HTMLDivElement | null = null;
-  function closeFlowMenu(): void {
-    flowMenu?.remove();
-    flowMenu = null;
-  }
+  // Native OS context menu (main pops it at the click): never cut off by
+  // the window, never flipped — Windows positions it. Actions come back
+  // as editor:flowMenuAction and run here, where the flow state lives.
   async function showFlowMenu(file: string, x: number, y: number): Promise<void> {
-    closeFlowMenu();
     const targets = flowSelected.has(file) ? flowSelectedFiles() : [file];
-    const menu = document.createElement('div');
-    menu.className = 'flowMenu';
-    menu.style.left = `${x}px`;
-    menu.style.top = `${y}px`;
-    const add = (label: string, fn: () => Promise<void>, danger = false): void => {
-      const b = document.createElement('button');
-      b.textContent = label;
-      if (danger) b.className = 'danger';
-      b.addEventListener('click', () => { closeFlowMenu(); void fn(); });
-      menu.appendChild(b);
-    };
-    add('Open', () => openFile(targets[0]));
-    add(`Copy${targets.length > 1 ? ` (${targets.length})` : ''}  (Ctrl+C)`, async () => { await copyFlowSelection('canvas'); });
-    add(`Copy original${targets.length > 1 ? ` (${targets.length})` : ''}`, async () => { await copyFlowSelection('original'); });
-    if (await window.tinyshot.hasStash(file)) add('Restore canvas', () => restoreStashed(file));
-    add('Revert to original', () => revertToOriginal(file));
-    add(targets.length > 1 ? `Delete ${targets.length}…` : 'Delete…', async () => {
-      flowSelected.clear();
-      targets.forEach((f) => flowSelected.add(f));
-      await deleteFlowSelected();
-    }, true);
-    document.body.appendChild(menu);
-    flowMenu = menu;
+    await window.tinyshot.flowMenu({ file, targets, x, y, hasStash: await window.tinyshot.hasStash(file) });
   }
-  document.addEventListener('click', closeFlowMenu);
-  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeFlowMenu(); });
+  window.tinyshot.onFlowMenuAction(async ({ action, file, targets }) => {
+    flowSelected.clear();
+    targets.forEach((f) => flowSelected.add(f));
+    flowAnchor = targets[0] ?? null;
+    paintFlowSelection();
+    if (action === 'open') await openFile(targets[0]);
+    else if (action === 'copy-canvas') await copyFlowSelection('canvas');
+    else if (action === 'copy-original') await copyFlowSelection('original');
+    else if (action === 'restore') await restoreStashed(file);
+    else if (action === 'revert') await revertToOriginal(file);
+    else if (action === 'delete') await deleteFlowSelected();
+  });
 
   async function makeFlowImg(file: string): Promise<HTMLImageElement> {
     const img = document.createElement('img');
