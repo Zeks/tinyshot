@@ -35,8 +35,12 @@ export default async function () {
   // 1b. Right-click shows a context menu; Copy from it copies the selection.
   await br.evalJs("document.querySelector('#grid .cell')?.dispatchEvent(new MouseEvent('contextmenu', { clientX: 100, clientY: 100, bubbles: true, cancelable: true })); 'menu'");
   await wait(300);
-  const menuText = await br.evalJs("document.querySelector('.ctxMenu')?.innerText ?? ''");
-  assert.ok(menuText.includes('Open') && menuText.includes('Copy') && (menuText.includes('Scrap') || menuText.includes('Delete permanently')), `context menu missing items: ${menuText}`);
+  // Native popup is modal in main: dismiss it before any further IPC.
+  await br.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: 10, y: 10, button: 'left', clickCount: 1 });
+  await br.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: 10, y: 10, button: 'left', clickCount: 1 });
+  await wait(200);
+  const menuLabels = JSON.parse(await br.evalJs("(async () => JSON.stringify((await window.tinyshot.lastContextMenu())?.labels ?? []))()"));
+  assert.ok(menuLabels.some((l) => l.startsWith('Open')) && menuLabels.some((l) => l.startsWith('Copy')) && menuLabels.some((l) => l.startsWith('Scrap') || l.startsWith('Delete permanently')), `context menu missing items: ${menuLabels}`);
   // Enter opens the right-clicked selection.
   await br.evalJs("document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', bubbles: true })); 'enter'");
   await wait(1500);

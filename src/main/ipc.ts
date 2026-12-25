@@ -1,4 +1,5 @@
-import { app, ClipboardItem, clipboard, dialog, ipcMain, nativeImage, shell } from 'electron';
+import { app, BrowserWindow, ClipboardItem, clipboard, dialog, ipcMain, nativeImage, shell } from 'electron';
+import { activateMenuItem, getLastContextMenu, showBrowserContextMenu, showFlowContextMenu } from './contextMenus';
 import fs from 'node:fs';
 import { randomBytes } from 'node:crypto';
 import path from 'node:path';
@@ -180,6 +181,9 @@ function registerEditorIpc(state: AppState): void {
     fs.rmSync(tempPathFor(file), { force: true });
   });
   ipcMain.handle('editor:hasStash', (_e, file: string) => fs.existsSync(tempPathFor(file)));
+  ipcMain.handle('editor:flowMenu', (e, args) => { const win = BrowserWindow.fromWebContents(e.sender); if (win) showFlowContextMenu(win, args); });
+  ipcMain.handle('menu:last', () => getLastContextMenu());
+  ipcMain.handle('menu:activate', (_e, label: string) => activateMenuItem(label));
   ipcMain.handle('editor:stash', (_e, args: { file: string; json: string }) => {
     const target = tempPathFor(args.file);
     fs.mkdirSync(path.dirname(target), { recursive: true });
@@ -227,6 +231,7 @@ function registerClipboardIpc(): void {
 }
 
 function registerBrowserIpc(state: AppState, deps: IpcDeps): void {
+  ipcMain.handle('browser:menu', (e, args) => { const win = BrowserWindow.fromWebContents(e.sender); if (win) showBrowserContextMenu(win, args); });
   ipcMain.handle('browser:openWindow', () => deps.openBrowser(state));
   ipcMain.handle('browser:root', () => state.settings.targetFolder);
   ipcMain.handle('browser:tree', (): BrowserTreeNode[] => buildTree(state.settings.targetFolder));

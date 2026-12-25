@@ -26,7 +26,7 @@ export default async function () {
   assert.notEqual(stemA, stemB, 'need two distinct captures');
   const openFlow = (stem) => ed2.evalJs(`[...document.querySelectorAll('#flow img')].find((i) => i.title.endsWith(${JSON.stringify(stem)}))?.dispatchEvent(new MouseEvent('click', { bubbles: true })); 'opened'`);
   const paste = async () => { await key(ed2)({ key: 'v', code: 'KeyV', ctrlKey: true }); await wait(1500); };
-  const clickMenu = (label) => ed2.evalJs(`[...document.querySelectorAll('.flowMenu button')].find((b) => b.textContent.startsWith(${JSON.stringify(label)}))?.click(); 'menu'`);
+  const clickMenu = (label) => ed2.evalJs(`window.tinyshot.activateMenuItem(${JSON.stringify(label)}); 'menu'`);
 
   // 1. Switch back to A with a plain click, then Ctrl+C.
   await openFlow(stemA);

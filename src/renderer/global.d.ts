@@ -40,6 +40,12 @@ export interface TinyshotApi {
   browserCopyPath(file: string): Promise<void>;
   browserDeletePermanently(file: string): Promise<void>;
   copyFiles(files: string[], mode?: 'canvas' | 'original'): Promise<void>;
+  flowMenu(args: { file: string; targets: string[]; x: number; y: number; hasStash: boolean }): Promise<void>;
+  onFlowMenuAction(cb: (args: { action: string; file: string; targets: string[] }) => void): void;
+  browserMenu(args: { file: string; targets: string[]; x: number; y: number; deletePermanently: boolean }): Promise<void>;
+  onBrowserMenuAction(cb: (args: { action: string; file: string; targets: string[] }) => void): void;
+  lastContextMenu(): Promise<{ kind: string; x: number; y: number; labels: string[] } | null>;
+  activateMenuItem(label: string): Promise<void>;
   onOverlayInit(cb: (args: { origin: { x: number; y: number }; bounds?: { width: number; height: number }; dataUrl: string | null; cursor: { x: number; y: number } | null; cursorPng: string | null; cursorHotspot: { x: number; y: number }; cursorSize: { width: number; height: number }; cursorScaleFactor: number; cursorType: string; cursorMono: boolean; scaleFactor: number; withCursor: boolean }) => void): void;
   overlayMouse(type: string, x: number, y: number): void;
   onOverlayMouse(cb: (msg: { type: string; x: number; y: number }) => void): void;
