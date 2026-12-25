@@ -1,4 +1,4 @@
-import { normalizeRect, type Rect } from '../shared/geometry.js';
+import { normalizeRect, scaleRectToDisplay, type Rect } from '../shared/geometry.js';
 
 const $ = <T extends HTMLElement>(id: string): T => document.getElementById(id) as T;
 const dimTop = $('dim-top'), dimBottom = $('dim-bottom'), dimLeft = $('dim-left'), dimRight = $('dim-right');
@@ -16,6 +16,7 @@ let cursorHotspot = { x: 0, y: 0 };
 let cursorSize = { width: 32, height: 32 };
 let cursorScaleFactor = 1;
 let scaleFactor = 1;
+let displaySize = { width: 0, height: 0 };
 
 /**
  * Draw the standard arrow at device px (x, y), hotspot at (0, 0).
@@ -172,7 +173,11 @@ $('btn-cursor').addEventListener('click', () => {
 });
 $('btn-ok').addEventListener('click', () => {
   if (current && current.width >= 2 && current.height >= 2) {
-    void window.tinyshot.capture({ rect: { ...current, x: current.x + origin.x, y: current.y + origin.y }, origin: { x: 0, y: 0 }, withCursor });
+    // `current` is in viewport (CSS) px; the crop is taken in display
+    // (DIP) px from the full-bounds snapshot. Rescale so a window
+    // clamped to the work area still crops under the highlight.
+    const rect = scaleRectToDisplay(current, displaySize.width, displaySize.height, window.innerWidth, window.innerHeight);
+    void window.tinyshot.capture({ rect: { ...rect, x: rect.x + origin.x, y: rect.y + origin.y }, origin: { x: 0, y: 0 }, withCursor });
   }
 });
 $('btn-redrag').addEventListener('click', () => {
@@ -188,6 +193,8 @@ window.addEventListener('keydown', (e) => {
 
 window.tinyshot.onOverlayInit((args) => {
   origin = args.origin;
+  displaySize = args.bounds ?? { width: 0, height: 0 };
+  (window as unknown as { __displaySize: { width: number; height: number } }).__displaySize = displaySize;
   (window as unknown as { __origin: { x: number; y: number } }).__origin = origin;
   if (args.dataUrl) snapshot.src = args.dataUrl;
   frozenCursor = args.cursor;

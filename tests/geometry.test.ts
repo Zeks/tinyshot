@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { MAX_CANVAS_SIZE, MIN_CANVAS_SIZE, arrowPolygonPoints, centeredPosition, clampRectToMax, initialStageSize, normalizeRect, symmetricGrowth, textFontSize, unionBounds, unzoomPoint, zoomPoint } from '../src/shared/geometry';
+import { MAX_CANVAS_SIZE, MIN_CANVAS_SIZE, arrowPolygonPoints, centeredPosition, clampRectToMax, initialStageSize, normalizeRect, scaleRectToDisplay, symmetricGrowth, textFontSize, unionBounds, unzoomPoint, zoomPoint } from '../src/shared/geometry';
 
 describe('normalizeRect', () => {
   it('normalizes a down-right drag', () => {
@@ -7,6 +7,26 @@ describe('normalizeRect', () => {
   });
   it('normalizes an up-left drag', () => {
     expect(normalizeRect(110, 70, 10, 20)).toEqual({ x: 10, y: 20, width: 100, height: 50 });
+  });
+});
+
+describe('scaleRectToDisplay', () => {
+  it('is identity when the window covers the full display bounds', () => {
+    expect(scaleRectToDisplay({ x: 100, y: 100, width: 400, height: 300 }, 1920, 1080, 1920, 1080)).toEqual({ x: 100, y: 100, width: 400, height: 300 });
+  });
+  it('stretches a drag drawn on a work-area-clamped (48px short) window back to display px', () => {
+    // 1920x1080 display, window clamped to 1920x1032 (taskbar at the
+    // bottom, so only Y is squashed): a 100,100 -> 500,400 drag in
+    // viewport px is 100*1080/1032 .. 400*1080/1032 in display px.
+    const r = scaleRectToDisplay({ x: 100, y: 100, width: 400, height: 300 }, 1920, 1080, 1920, 1032);
+    expect(r.x).toBe(100);
+    expect(r.y).toBeCloseTo(104.65, 1);
+    expect(r.width).toBe(400);
+    expect(r.height).toBeCloseTo(313.95, 1);
+  });
+  it('is identity for unknown display size or zero viewport', () => {
+    expect(scaleRectToDisplay({ x: 1, y: 2, width: 3, height: 4 }, 0, 0, 1920, 1080)).toEqual({ x: 1, y: 2, width: 3, height: 4 });
+    expect(scaleRectToDisplay({ x: 1, y: 2, width: 3, height: 4 }, 1920, 1080, 0, 0)).toEqual({ x: 1, y: 2, width: 3, height: 4 });
   });
 });
 

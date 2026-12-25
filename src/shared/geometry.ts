@@ -20,6 +20,19 @@ export function zoomPoint(p: Point, offset: Point, scale: number): Point {
   return { x: p.x * scale + offset.x, y: p.y * scale + offset.y };
 }
 
+/** Map a rect drawn in overlay viewport (CSS) px to display (DIP) px.
+ *  The overlay window is supposed to cover the full display bounds, but
+ *  Windows clamps a freshly-created window to the work area (taskbar
+ *  strip), squashing the snapshot into a shorter viewport. A drag that
+ *  looks right on the squashed snapshot then crops short at the bottom
+ *  when its viewport coords are used as display coords. Scaling by
+ *  display/viewport per axis keeps the crop under the highlight. */
+export function scaleRectToDisplay(rect: Rect, displayWidth: number, displayHeight: number, viewWidth: number, viewHeight: number): Rect {
+  const sx = viewWidth > 0 && displayWidth > 0 ? displayWidth / viewWidth : 1;
+  const sy = viewHeight > 0 && displayHeight > 0 ? displayHeight / viewHeight : 1;
+  return { x: rect.x * sx, y: rect.y * sy, width: rect.width * sx, height: rect.height * sy };
+}
+
 /** Normalize a drag from (x1,y1) to (x2,y2) into a positive-size rect. */
 export function normalizeRect(x1: number, y1: number, x2: number, y2: number): Rect {
   return {
