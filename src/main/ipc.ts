@@ -1,5 +1,5 @@
 import { app, BrowserWindow, ClipboardItem, clipboard, dialog, ipcMain, nativeImage, shell } from 'electron';
-import { activateMenuItem, getLastContextMenu, showBrowserContextMenu, showFlowContextMenu } from './contextMenus';
+import { activateMenuItem, getLastContextMenu, showBrowserContextMenu, showCanvasContextMenu, showFlowContextMenu } from './contextMenus';
 import fs from 'node:fs';
 import { randomBytes } from 'node:crypto';
 import path from 'node:path';
@@ -182,6 +182,7 @@ function registerEditorIpc(state: AppState): void {
   });
   ipcMain.handle('editor:hasStash', (_e, file: string) => fs.existsSync(tempPathFor(file)));
   ipcMain.handle('editor:flowMenu', (e, args) => { const win = BrowserWindow.fromWebContents(e.sender); if (win) showFlowContextMenu(win, args); });
+  ipcMain.handle('editor:canvasMenu', (e, args) => { const win = BrowserWindow.fromWebContents(e.sender); if (win) showCanvasContextMenu(win, args); });
   ipcMain.handle('menu:last', () => getLastContextMenu());
   ipcMain.handle('menu:activate', (_e, label: string) => activateMenuItem(label));
   ipcMain.handle('editor:stash', (_e, args: { file: string; json: string }) => {

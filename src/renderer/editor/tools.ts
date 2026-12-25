@@ -20,6 +20,18 @@ export function initTools(ctx: EditorContext): void {
       }
       layer.batchDraw();
     });
+    // Right-click selects the node (keeping an existing multi-selection)
+    // and pops the native canvas menu at the raw click.
+    node.on('contextmenu', (e: Konva.KonvaEventObject<MouseEvent>) => {
+      e.evt.preventDefault();
+      if (state.suppressClick) { state.suppressClick = false; return; }
+      if (!tr.nodes().includes(node)) {
+        tr.nodes([node]);
+        tr.keepRatio(kindOf(node) === 'paste' || kindOf(node) === 'base' || kindOf(node) === 'blur');
+        layer.batchDraw();
+      }
+      hooks.showCanvasMenu(node, e.evt.clientX, e.evt.clientY);
+    });
     node.dragBoundFunc((pos) => hooks.boundDrag(node, pos));
     // Canvas must expand live as the item is moved/resized, not only on release.
     node.on('dragmove transformmove', () => hooks.growCanvas());
