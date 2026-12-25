@@ -13,7 +13,7 @@ npm.cmd run make-icon   # only if the icon changed (see trap 2)
 npm.cmd run dist        # npm run build && electron-builder --win nsis
 ```
 
-Output: `release/TinyShot Setup 0.1.1.exe` (~116 MB, unsigned).
+Output: `release/TinyShot Setup 0.1.2.exe` (~116 MB, unsigned).
 `release/` is gitignored. `electron-builder 26.18.0` is already a pinned
 devDependency — no new tooling to install. No separate Node.js install
 is needed on the target machine: Electron bundles its own Node runtime
@@ -299,7 +299,7 @@ Silent install (validates `customInstall` + the seed, not the page):
 ```powershell
 Remove-Item "$env:APPDATA\TinyShot\settings.json" -ErrorAction SilentlyContinue
 Remove-Item "$env:ProgramData\TinyShot\settings.json" -ErrorAction SilentlyContinue
-Start-Process -Wait "release\TinyShot Setup 0.1.1.exe" -ArgumentList '/S','/currentuser'
+Start-Process -Wait "release\TinyShot Setup 0.1.2.exe" -ArgumentList '/S','/currentuser'
 Get-Content "$env:APPDATA\TinyShot\settings.json"      # both files must exist
 Get-Content "$env:ProgramData\TinyShot\settings.json"  # targetFolder = default
 Test-Path "$env:USERPROFILE\Pictures\Screenshots"      # folder created
