@@ -38,6 +38,10 @@
 - `npm.cmd test` — vitest unit tests.
 - `npm.cmd run build` — main + renderer TypeScript + asset copy.
 - `npm.cmd run test:e2e` — full CDP e2e suite (only when asked).
+- `npm.cmd run dist` — build the NSIS installer (`release/`). **Read
+  `docs/creating_windows_installer.md` before building or changing the
+  installer** — the BOM, 256px-icon, NSIS-3 and warnings-as-errors traps
+  bite every time.
 
 ## Conventions
 
