@@ -10,6 +10,10 @@ import { startCursorGrabber, stopCursorGrabber } from './cursor';
 const state = createState();
 const isDev = !app.isPackaged;
 
+// Dev runs get their own userData (%APPDATA%\tinyshot-dev) so a dev
+// build can never clobber the installed app's settings.json (Q73).
+if (isDev) app.setPath('userData', path.join(app.getPath('appData'), 'tinyshot-dev'));
+
 app.whenReady().then(() => {
   if (!app.requestSingleInstanceLock()) {
     app.quit();

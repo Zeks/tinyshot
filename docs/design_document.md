@@ -165,12 +165,30 @@ install-directory page asking which folder to keep screens in (default
 `%USERPROFILE%\Pictures\Screenshots`, Browse via
 `nsDialogs::SelectFolderDialog`), then `customInstall` creates that folder
 and seeds `userData/settings.json` with the chosen `targetFolder` (plus
-the other defaults) — only where `settings.json` does not already exist,
-in both `%APPDATA%\TinyShot` and `%ProgramData%\TinyShot`, so reinstalls
-and upgrades keep their settings and either install mode finds its seed.
-Silent installs skip the page and use the default. No auto-update.
+the other defaults) — **always**, in both `%APPDATA%\TinyShot` and
+`%ProgramData%\TinyShot`, so the page choice wins on every install and
+either install mode finds its seed. (Revised 2026-12-25: seeding only
+where `settings.json` did not exist let a stale dev-run file survive —
+the app then kept reading its `Pictures\Screenshots` default despite
+the installer page.) Silent installs skip the page and use the default.
+No auto-update.
 **Evidence:** `release/TinyShot Setup 0.1.0.exe` (116 MB, unsigned);
-silent `/S /currentuser` install verified to write both seed files.
+silent `/S /currentuser` install verified to write both seed files;
+interactive reinstall over an existing `E:\testshots` seed verified to
+overwrite it with the page's `Pictures\Screenshots`.
+
+### Q73 — Dev and installed builds use separate `userData`
+**Decision:** when `!app.isPackaged`, `src/main/index.ts` calls
+`app.setPath('userData', %APPDATA%\tinyshot-dev)` before `whenReady`,
+so dev runs (and the e2e suite) never touch the installed app's
+`%APPDATA%\TinyShot\settings.json`. Packaged builds keep the default
+`userData` (`%APPDATA%\TinyShot` per-user, `%ProgramData%\TinyShot`
+per-machine). This also separates the single-instance lock, so dev
+and installed can run side by side. Q72's always-seed is still needed
+for the per-machine seed and for reinstalls.
+**Evidence:** dev launch + `settings:save` via CDP wrote
+`%APPDATA%\tinyshot-dev\settings.json` (flowThumbSize 200) while
+`%APPDATA%\TinyShot\settings.json` was untouched.
 
 ### Q3 — Default hotkey
 **Decision:** `Ctrl+PrintScreen` (`ctrl+printscreen`), rebindable in Settings
