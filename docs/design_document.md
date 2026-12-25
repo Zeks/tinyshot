@@ -95,6 +95,29 @@ and `persistence.ts`; collage paste in `clipboard.ts`.
 | Q36 | Durability: unique captures, atomic queued saves, close-flush | Code-only |
 | Q37 | Browser delete/permanent delete, Ctrl+wheel thumbs | Code-only |
 | Q38 | Process: design document updated in the same commit | Decided (`42df014`) |
+| Q39 | **Reserved:** original + actions model (canvas = `{ref}` + items) — proposed, not yet recorded | — |
+| Q40 | Single-instance lock | Code-only |
+| Q41 | Startup fold of stray `canvases/` into target | Code-only |
+| Q42 | Tray “Open Editor” falls back to most-recent | Code-only |
+| Q43 | Overlay focuses window nearest current cursor | Code-only |
+| Q44 | Control block anchored at release point, clamped | Code-only |
+| Q45 | Cursor fallbacks (32×32 arrow + polygon) | Code-only |
+| Q46 | Flow context menu entries | Code-only |
+| Q47 | Browser context menu entries | Code-only |
+| Q48 | Browser sort: basename descending; tree alphabetical | Code-only |
+| Q49 | Browser thumbs: 16:10 cover; cache >500; batch 24–200 | Code-only |
+| Q50 | Flow 16:9 tiles — superseded by Q35, never recorded | Code-only (superseded) |
+| Q51 | “Shift canvas once per drag” — obsolete pre-anchor model | Code-only (obsolete) |
+| Q52 | Hidden scrollbars on canvas + filmstrip | Code-only |
+| Q53 | Filename in window title; non-scrollable toolbar | Code-only |
+| Q54 | Button micro-animations (hover lift / press shrink / pop) | Code-only |
+| Q55 | Browser chrome: header, grey sidebar, card grid | Code-only |
+| Q56 | Editor toolbar: icon groups, split-dropdown Shapes | Code-only |
+| Q57 | Window sizes: browser 1100×760, settings 480×360 | Code-only |
+| Q58 | Caps: iTXt 10 MB; scene items 10,000; coords 100,000 | Code-only |
+| Q59 | Debounces/timeouts: 120 ms thumbs; 3 s close-flush | Code-only |
+| Q60 | Initial placeholder stage 800×600 | Code-only |
+| Q61 | Fit zoom `max` of ratios — known defect | Code-only (defect) |
 
 ---
 
@@ -510,3 +533,71 @@ No line/freehand/highlighter tools, no rotation, no layer-order controls,
 no brush erase, no installer/auto-update, no macOS, no Linux behaviour,
 no text font family/size beyond "font = dragged height", no minimum
 rectangle beyond the code's 2×2px, no multi-editor windows.
+
+---
+
+## 12. A–C: undocumented sweep (2026-12-25)
+
+Recorded from a commit-by-commit audit against Q1–Q38. All **Code-only**
+unless marked otherwise; none was ever explicitly decided.
+
+### A. Behaviour decisions
+
+- **Q40 — Single-instance lock.** A second launch quits immediately
+  (`src/main/index.ts:16-19`).
+- **Q41 — Startup fold.** Stray `<parent-of-target>/canvases/*_canvas.*`
+  (legacy flat-file mapping) are folded into `<target>/canvases` on start
+  (`src/main/index.ts:26-41`).
+- **Q42 — Tray “Open Editor” fallback.** Opens the current editor file,
+  else the most-recent screenshot (`src/main/windows.ts:23-27`).
+- **Q43 — Overlay focus.** The overlay window nearest the *current* cursor
+  is focused (`src/main/windows.ts:109`).
+- **Q44 — Control block position.** Anchored at the release point,
+  clamped to the window minus 170×48 (`src/renderer/overlay/index.ts:102-105`).
+- **Q45 — Cursor fallbacks.** No Win32 bitmap → 32×32 arrow + polygon
+  fallback; `cursorType` is sent but never read
+  (`src/main/cursor.ts:222-239`, `windows.ts:124`).
+- **Q46 — Flow context menu.** Open / Copy (canvas) / Copy original /
+  Restore canvas / Revert to original / Delete…
+  (`src/renderer/editor/persistence.ts:305-331`).
+- **Q47 — Browser context menu.** Open / Copy / Copy path / Reveal /
+  Delete (`src/renderer/browser/index.ts:254-257`).
+- **Q48 — Browser sort.** Grid newest-first by **basename descending**,
+  not mtime; tree alphabetical (`src/main/browser.ts:31,63`).
+- **Q49 — Browser thumbs.** 16:10 `object-fit: cover` crop; main cache
+  cleared at >500 entries; batch 24–200 (viewport + overscan)
+  (`src/renderer/browser/index.css:48-56`, `src/main/ipc.ts:240-253`,
+  `src/renderer/browser/index.ts:114-119`).
+- **Q50 — Flow 16:9 tiles (superseded).** Uniform 16:9 tiles (`d623be1`);
+  reversed by `f6427e1` (true aspect, Q35) — neither was recorded.
+- **Q51 — “Shift canvas once per drag” (obsolete).** Pre-anchor model
+  (`cbae979`); superseded by the anchor growth model (Q17).
+
+### B. UI / polish
+
+- **Q52 — Hidden scrollbars.** Canvas and filmstrip scrollbars hidden
+  (`4af9670`).
+- **Q53 — Filename in window title.** `TinyShot Editor — <file>`; the
+  toolbar no longer scrolls (`a0c1cd2`).
+- **Q54 — Button micro-animations.** Hover lift, press shrink, entrance
+  pop (`5225cb3`).
+- **Q55 — Browser chrome.** Green app header, grey sidebar, bordered
+  card grid, cell hover lift (`6b02d5e`).
+- **Q56 — Editor toolbar.** Icon groups, split-dropdown Shapes,
+  shortcuts, Save button (`3da219d`).
+- **Q57 — Window sizes.** Browser 1100×760, settings 480×360
+  (`src/main/windows.ts:45-75`); editor 1100×800 is in §4.
+
+### C. Limits / numbers
+
+- **Q58 — Caps.** iTXt payload 10 MB; scene items 10,000; coordinate
+  bound 100,000 (`src/main/pngChunk.ts:4`, `src/renderer/editor/clipboard.ts:10`,
+  `src/shared/canvasFormat.ts:48`).
+- **Q59 — Debounces / timeouts.** Flow-thumb debounce 120 ms; browser
+  thumb re-render debounce 120 ms; close-flush timeout 3 s
+  (`src/renderer/editor/persistence.ts:55`, `src/renderer/browser/index.ts:296`,
+  `src/main/windows.ts:166`).
+- **Q60 — Initial placeholder stage.** 800×600 before first open
+  (`src/renderer/editor/context.ts:124`).
+- **Q61 — Fit zoom `max` of ratios.** Known defect, not a decision:
+  `viewport.ts:247` (see Q32).
