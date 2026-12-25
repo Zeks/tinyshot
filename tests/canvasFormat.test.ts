@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { isBreakingVersion, parseCanvasEnvelope, parseSemVer } from '../src/shared/canvasFormat';
 import { encodeCanvas, parseCanvas, sanitizeItem } from '../src/renderer/editor/canvasFormat';
+import { opacityControlPosition } from '../src/renderer/editor/opacity';
 
 describe('parseSemVer', () => {
   it('parses strict Major.Minor.Patch', () => {
@@ -58,9 +59,33 @@ describe('sanitizeItem', () => {
     const a = sanitizeItem({ kind: 'arrow', width: 10, height: 10, points: 'nope' });
     expect(a?.points).toEqual([0, 0, 10, 10]);
   });
+  it('keeps opacity clamped to 0–1, omits missing/invalid', () => {
+    expect(sanitizeItem({ kind: 'rect', width: 10, height: 5, opacity: 0.4 })?.opacity).toBe(0.4);
+    expect(sanitizeItem({ kind: 'rect', width: 10, height: 5, opacity: 0 })?.opacity).toBe(0);
+    expect(sanitizeItem({ kind: 'rect', width: 10, height: 5, opacity: 1.5 })?.opacity).toBe(1);
+    expect(sanitizeItem({ kind: 'rect', width: 10, height: 5, opacity: -0.2 })?.opacity).toBe(0);
+    expect(sanitizeItem({ kind: 'rect', width: 10, height: 5, opacity: 'x' })?.opacity).toBeUndefined();
+    expect(sanitizeItem({ kind: 'rect', width: 10, height: 5 })?.opacity).toBeUndefined();
+  });
   it('drops image items with neither src nor valid ref', () => {
     expect(sanitizeItem({ kind: 'paste', width: 10, height: 10 })).toBeNull();
     expect(sanitizeItem({ kind: 'paste', width: 10, height: 10, ref: { stem: 'a', dateFolder: '' } })?.ref).toEqual({ stem: 'a', dateFolder: '' });
+  });
+});
+
+describe('opacityControlPosition', () => {
+  const size = { width: 140, height: 24 };
+  it('sits below the corner with its right edge aligned to the corner', () => {
+    expect(opacityControlPosition({ x: 150, y: 110 }, size)).toEqual({ left: 10, top: 122 });
+  });
+  it('keeps right-edge alignment near the right edge (no flip)', () => {
+    expect(opacityControlPosition({ x: 1480, y: 110 }, size)).toEqual({ left: 1340, top: 122 });
+  });
+  it('keeps right-edge alignment for a narrow selection at the left edge', () => {
+    expect(opacityControlPosition({ x: 50, y: 110 }, size)).toEqual({ left: -90, top: 122 });
+  });
+  it('stays below even past the holder bottom', () => {
+    expect(opacityControlPosition({ x: 100, y: 1499 }, size)).toEqual({ left: -40, top: 1511 });
   });
 });
 

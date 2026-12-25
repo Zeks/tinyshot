@@ -29,6 +29,7 @@ export function sanitizeItem(raw: unknown): Serialized | null {
     x: num(s.x, 0), y: num(s.y, 0), width, height,
     scaleX: num(s.scaleX, 1) || 1, scaleY: num(s.scaleY, 1) || 1,
   };
+  if (typeof s.opacity === 'number' && Number.isFinite(s.opacity)) item.opacity = Math.min(1, Math.max(0, s.opacity));
   if (kind === 'base' || kind === 'paste') {
     if (typeof s.src === 'string' && /^data:image\/png;base64,/.test(s.src)) item.src = s.src;
     if (s.ref && typeof s.ref === 'object') {

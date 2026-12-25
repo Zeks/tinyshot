@@ -6,6 +6,7 @@ import { initTools } from './tools.js';
 import { initPersistence } from './persistence.js';
 import { initClipboard } from './clipboard.js';
 import { initCanvasMenu } from './canvasMenu.js';
+import { initOpacity } from './opacity.js';
 
 const ctx = createContext();
 const { tr, state, hooks, layer } = ctx;
@@ -16,6 +17,7 @@ initTools(ctx);
 initPersistence(ctx);
 initClipboard(ctx);
 initCanvasMenu(ctx);
+initOpacity(ctx); // after initPersistence: pushUndo/scheduleAutoSave are used lazily
 
 // Colour swatch + stroke width readout.
 const swatchBar = document.querySelector<HTMLElement>('.swatchBar');

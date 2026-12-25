@@ -62,6 +62,7 @@ export function initScene(ctx: EditorContext): void {
         height: r.height / (n.scaleY() || 1) - strokeW,
         scaleX: n.scaleX(), scaleY: n.scaleY(),
       };
+      if (n.opacity() !== 1) base.opacity = n.opacity();
       const ref = getRef(n);
       if (ref) base.ref = ref;
       else if (n instanceof KonvaGlobal.Image && (n.attrs.image as HTMLImageElement).src) base.src = (n.attrs.image as HTMLImageElement).src;
@@ -120,6 +121,7 @@ export function initScene(ctx: EditorContext): void {
     if (!node) return null;
     tag(node, s.kind);
     node.scale({ x: s.scaleX, y: s.scaleY });
+    if (s.opacity !== undefined) node.opacity(Math.min(1, Math.max(0, s.opacity)));
     hooks.wire(node);
     layer.add(node as Konva.Shape);
     tr.moveToTop();
