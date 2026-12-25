@@ -1,5 +1,9 @@
 # TinyShot — agent instructions
 
+## No subagents (important)
+
+- **Do NOT run subagents.** Do all work in this session, directly. Never delegate to a child/explore/general agent.
+
 ## Design document — mandatory (important)
 
 - The design document is `docs/design_document.md` (recreated from `docs/tinyshot-decisions.md` and the commits). **Read it before starting any work** — it records what was *decided*, not just what the code does.
