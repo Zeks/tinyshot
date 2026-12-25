@@ -130,6 +130,8 @@ and `persistence.ts`; collage paste in `clipboard.ts`.
 | Q71 | Cursor toggle in Settings (default for captures) | Decided (2026-12-25) |
 | Q72 | NSIS installer asks for the screens folder, seeds `settings.json` | Decided (2026-12-25) |
 | Q74 | Draw-tool drag-kill is applied at node birth, not only at toggle | Decided (2026-12-25) |
+| Q75 | Flow “Flatten copy” writes pixel backup under `flattened/`, mirroring layout | Decided (2026-12-25) |
+| Q76 | Before any test run, kill both installed and dev app processes | Decided (2026-12-25) |
 
 ---
 
@@ -201,6 +203,34 @@ itself from the current `state.tool` at birth: `scene.ts` `rebuild()`,
 `persistence.ts` `loadBaseImage()`, and the pixel-paste path in
 `clipboard.ts` (`node.draggable(state.tool === 'select')`).
 **Evidence:** `tests/e2e/scenarios/draw-tool-survives-switch.mjs`.
+
+### Q75 — Flow “Flatten copy” (Decided 2026-12-25)
+**Decision:** the flow right-click menu gains **Flatten copy** (after
+Copy original, multi-select aware). It writes the *current canvas as
+pixels only* — the `_canvas.png` bytes, live-flushed first when the
+open file is among the targets — to `flattened/`, mirroring the source
+layout exactly: `screenshots/YYYYMMDD/<stem>.png` →
+`flattened/screenshots/YYYYMMDD/<stem>.png` (same subfolders, same file
+name, no `_canvas` suffix; uploads and legacy flat files mirror the
+same way). With no canvas yet, the pristine original is the pixels.
+Re-flattening overwrites. Afterwards the copy is revealed in the file
+browser: `explorer.exe /select,<file>` opens its folder with the file
+selected (last written copy wins on a multi-select;
+`shell.showItemInFolder` opened no window in this Electron/Win11
+combo). This is a manual backup for work the user
+considers valuable, not a generic backup: nothing reads from
+`flattened/`, and it is pruned from the browser tree like `canvases/`.
+**Evidence:** `tests/e2e/scenarios/flatten-copy.mjs`,
+`tests/naming.test.ts` (`flattenedPathFor`).
+
+### Q76 — Kill both app versions before running tests (Decided 2026-12-25)
+**Decision:** before running any test (unit, e2e, or a manual launch),
+make sure neither the installed TinyShot nor the dev Electron build is
+running — kill both first. A leftover process holds the single-instance
+lock (Q73) and the hotkey, so the new launch exits silently and the
+overlay never appears, masquerading as a test failure.
+**Evidence:** `flatten-copy.mjs` hung at `waitForPage('overlay')` until
+stale processes were cleared.
 
 ### Q3 — Default hotkey
 **Decision:** `Ctrl+PrintScreen` (`ctrl+printscreen`), rebindable in Settings

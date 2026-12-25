@@ -40,6 +40,7 @@ export interface TinyshotApi {
   browserCopyPath(file: string): Promise<void>;
   browserDeletePermanently(file: string): Promise<void>;
   copyFiles(files: string[], mode?: 'canvas' | 'original'): Promise<void>;
+  flattenCopy(files: string[]): Promise<string | null>;
   flowMenu(args: { file: string; targets: string[]; x: number; y: number; hasStash: boolean }): Promise<void>;
   onFlowMenuAction(cb: (args: { action: string; file: string; targets: string[] }) => void): void;
   canvasMenu(args: { x: number; y: number; count: number }): Promise<void>;

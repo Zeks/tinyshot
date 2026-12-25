@@ -299,6 +299,12 @@ export function initPersistence(ctx: EditorContext): void {
     if (mode === 'canvas' && files.includes(state.currentFile)) await hooks.saveCurrent();
     await window.tinyshot.copyFiles(files, mode);
   }
+  async function flattenCopyFlow(files: string[]): Promise<void> {
+    // Main copies the on-disk _canvas.png, so flush the live canvas first
+    // or an unsaved current file would still flatten its stale canvas.
+    if (files.includes(state.currentFile)) await hooks.saveCurrent();
+    await window.tinyshot.flattenCopy(files);
+  }
   async function openFlowSelected(): Promise<void> {
     const first = flowSelectedFiles()[0];
     if (first) await openFile(first);
@@ -325,6 +331,7 @@ export function initPersistence(ctx: EditorContext): void {
     if (action === 'open') await openFile(targets[0]);
     else if (action === 'copy-canvas') await copyFlowSelection('canvas');
     else if (action === 'copy-original') await copyFlowSelection('original');
+    else if (action === 'flatten-copy') await flattenCopyFlow(targets);
     else if (action === 'restore') await restoreStashed(file);
     else if (action === 'revert') await revertToOriginal(file);
     else if (action === 'delete') await deleteFlowSelected();

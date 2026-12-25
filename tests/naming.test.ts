@@ -1,6 +1,6 @@
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { buildScreenshotPath, buildUploadPath, canvasPathFor, isScrapPath, preservedCanvasPathFor, preservedScenePathFor, refCandidates, scenePathFor, scrapPathFor, screenshotFileName, tempPathFor, tempRoot, unscrapPath, uploadFileName, uploadScrapPathFor } from '../src/shared/naming';
+import { buildScreenshotPath, buildUploadPath, canvasPathFor, flattenedPathFor, isScrapPath, preservedCanvasPathFor, preservedScenePathFor, refCandidates, scenePathFor, scrapPathFor, screenshotFileName, tempPathFor, tempRoot, unscrapPath, uploadFileName, uploadScrapPathFor } from '../src/shared/naming';
 
 describe('screenshot naming', () => {
   it('uses YYYYMMDD_hhmmss.png in 24-hour local time', () => {
@@ -85,6 +85,20 @@ describe('screenshot naming', () => {
     const file = path.join('C:\\shots', 'screenshots', '20261223', '20261223_150405.png');
     expect(preservedScenePathFor(file, '2.0.0')).toBe(path.join('C:\\shots', 'canvases', '20261223', '20261223_150405_canvas.2.0.0.json'));
     expect(preservedCanvasPathFor(file, '2.0.0')).toBe(path.join('C:\\shots', 'canvases', '20261223', '20261223_150405_canvas.2.0.0.png'));
+  });
+  it('mirrors a screenshot into flattened/ with the same subfolders and file name', () => {
+    expect(flattenedPathFor(path.join('C:\\shots', 'screenshots', '20261223', '20261223_150405.png'))).toBe(
+      path.join('C:\\shots', 'flattened', 'screenshots', '20261223', '20261223_150405.png'),
+    );
+    expect(flattenedPathFor(path.join('C:\\shots', 'uploads', '20261223', 'upload_20261223_150405.png'))).toBe(
+      path.join('C:\\shots', 'flattened', 'uploads', '20261223', 'upload_20261223_150405.png'),
+    );
+    expect(flattenedPathFor(path.join('C:\\shots', 'screenshots', 'old.png'))).toBe(
+      path.join('C:\\shots', 'flattened', 'screenshots', 'old.png'),
+    );
+    expect(flattenedPathFor(path.join('C:\\shots', 'Screenshot 2025-06-20 004121.png'))).toBe(
+      path.join('C:\\shots', 'flattened', 'Screenshot 2025-06-20 004121.png'),
+    );
   });
   it('detects scrapheap paths and maps them back to their live path', () => {
     expect(isScrapPath(path.join('C:\\shots', 'scrap', 'screenshots', '20261223', 'a.png'))).toBe(true);
