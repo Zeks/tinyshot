@@ -7,6 +7,17 @@ import { loadImage, refOf, setRef, tag } from './types.js';
 export function initPersistence(ctx: EditorContext): void {
   const { stage, layer, center, tr, state, undoStack, hooks, flowEl } = ctx;
 
+  // The flow is a single horizontal row (overflow-x: auto), so a vertical
+  // wheel has no vertical overflow to consume and does nothing natively.
+  // Map deltaY (plus any deltaX, so trackpad diagonals keep working) onto
+  // scrollLeft; deltaMode 1 is lines, 2 is pages.
+  flowEl.addEventListener('wheel', (e) => {
+    if (e.deltaY === 0) return;
+    e.preventDefault();
+    const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? flowEl.clientWidth : 1;
+    flowEl.scrollLeft += (e.deltaX + e.deltaY) * unit;
+  }, { passive: false });
+
   function pushUndo(): void {
     undoStack.push(hooks.serialize());
     refreshUndoButtons();
