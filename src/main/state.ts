@@ -66,8 +66,9 @@ export function saveSettings(state: AppState, next: Settings): void {
   fs.writeFileSync(settingsPath(), JSON.stringify(state.settings, null, 2), 'utf8');
 }
 
-export function registerHotkey(state: AppState, showOverlay: () => void): void {
+export function registerHotkey(state: AppState, showOverlay: () => void): boolean {
   globalShortcut.unregisterAll();
   const ok = globalShortcut.register(state.settings.hotkey, () => void showOverlay());
   if (!ok) console.warn(`hotkey ${state.settings.hotkey} failed to register (already taken?)`);
+  return ok;
 }

@@ -113,17 +113,21 @@ and `persistence.ts`; collage paste in `clipboard.ts`.
 | Q54 | Button micro-animations (hover lift / press shrink / pop) | Code-only |
 | Q55 | Browser chrome: header, grey sidebar, card grid | Code-only |
 | Q56 | Editor toolbar: icon groups, split-dropdown Shapes | Code-only |
-| Q57 | Window sizes: browser 1100×760, settings 480×360 | Code-only |
+| Q57 | Window sizes: browser 1100×760, settings 480×440 | Code-only |
 | Q58 | Caps: iTXt 10 MB; scene items 10,000; coords 100,000 | Code-only |
 | Q59 | Debounces/timeouts: 120 ms thumbs; 3 s close-flush | Code-only |
 | Q60 | Initial placeholder stage 800×600 | Code-only |
-| Q61 | Fit zoom `max` of ratios — known defect | Code-only (defect) |
+| Q61 | Fit zoom `max` of ratios — known defect (fixed by Q68) | Decided (2026-12-25) |
 | Q62 | Overlay covers full display bounds, not work area | Decided (2026-12-25) |
 | Q63 | Scrollwheel over the flow scrolls the flow horizontally | Decided (2026-12-25) |
 | Q64 | Context menus are native OS menus (Menu.popup) | Decided (2026-12-25) |
 | Q65 | Canvas element right-click context menu; Copy = ref + actions | Decided (2026-12-25) |
 | Q66 | Selection opacity slider below the selection, right-edge aligned | Decided (2026-12-25) |
 | Q67 | Tray “Open Managed Folder” opens the `targetFolder` root | Decided (2026-12-25) |
+| Q68 | Fit zoom uses the `min` of the two ratios | Decided (2026-12-25) |
+| Q69 | Editor flow slider persists on `change` | Decided (2026-12-25) |
+| Q70 | Hotkey-taken warning in the Settings status | Decided (2026-12-25) |
+| Q71 | Cursor toggle in Settings (default for captures) | Decided (2026-12-25) |
 
 ---
 
@@ -156,8 +160,9 @@ by pressing keys. **Current state:** default in `src/shared/settings.ts:14`;
 registered once at startup, re-registered on Settings save
 (`src/main/state.ts:69-72`, `src/main/ipc.ts:22-25`). Rebinding captures the
 first `keydown` (physical `Key*`/`Digit*` for layout independence;
-`src/renderer/settings/index.ts:12-31`). **Gap:** "warn if already taken" is
-only a `console.warn` on registration failure — no UI warning. A second
+`src/renderer/settings/index.ts:12-31`). `settings:save` returns
+`hotkeyOk` and the Settings status warns when the hotkey is already
+taken (Q70). A second
 hotkey press while the overlay is open is ignored
 (`src/main/windows.ts:78`).
 
@@ -237,8 +242,8 @@ on the display containing the rectangle centre (fallback: primary)
 Settings persist to `userData/settings.json` with per-field validation and
 fallbacks (`src/shared/settings.ts:21-32`). Defaults: hotkey
 `ctrl+printscreen`, target `~/Pictures/Screenshots`, flow thumb 120,
-cursor on. The Settings UI has only hotkey, folder, flow slider, and Save —
-**no cursor toggle** (overlay only) and **no start-on-login** (none exists).
+cursor on. The Settings UI has hotkey, folder, flow slider, a cursor
+toggle (Q71), and Save — **no start-on-login** (none exists).
 The tray menu is: Open Editor, Browse Screenshots, Open Screenshots Folder,
 Open Managed Folder, Settings, Quit (`src/main/windows.ts:7-52`). “Open
 Managed Folder” opens the `targetFolder` root itself (the managed folder:
@@ -339,9 +344,8 @@ zooms **25–400%** in 1.1 steps around the cursor, keeping
 `stage.position` 0 and compensating via wrap scroll (`ba52873`, `2eb287c`,
 `src/renderer/editor/viewport.ts:338-356`). **Shift-drag pans** the canvas
 grab-style (capture phase, `2b2b2a0`). Fit (`Ctrl+0`) and 100% (`Ctrl+1`)
-buttons exist (`ce00e61`). *Known defect, not a decision:* Fit uses
-`max(availW/width, availH/height)` rather than `min`, so the larger
-dimension may overflow (`src/renderer/editor/viewport.ts:247`).
+buttons exist (`ce00e61`). Fit uses `min(availW/width, availH/height)`,
+clamped 25–100%, so the whole stage fits (`src/renderer/editor/viewport.ts:247`, Q68).
 
 ### Q34 — Group drag & multi-select (Code-only)
 **Decision (by commit):** new items are auto-selected; `Ctrl`-drag on empty
@@ -385,9 +389,9 @@ flow lists the recent **100**, ordered by **freshness** = max mtime of
 original, `_canvas.png`, and scene JSON, descending
 (`src/main/capture.ts:161-200`). The slider below the flow (40–400px, step
 10, default 120) sets thumbnail **height**; width follows true aspect
-(`f6427e1`); enlarging the flow shrinks the canvas area. **Gaps:** the
-editor slider only mutates in-memory state — it is never saved (the
-Settings slider is, on Save). The open file's tile mirrors the live
+(`f6427e1`); enlarging the flow shrinks the canvas area. The editor
+slider previews on `input` and persists on `change` via
+`settings:save` (Q69), like the Settings slider on Save. The open file's tile mirrors the live
 `Ctrl+C` crop, refreshed on every canvas action (120ms debounce)
 (`f6427e1`, `src/renderer/editor/persistence.ts:43-83`).
 
@@ -455,6 +459,28 @@ undo/redo, copy/paste and duplicate like any other node field.
 **Evidence:** `src/renderer/editor/opacity.ts`
 (`opacityControlPosition`), `scene.ts` serialize/rebuild,
 `canvasFormat.ts` sanitize, `tests/e2e/scenarios/opacity.mjs`.
+
+### Q68–Q70 — Quick wins (Decided 2026-12-25)
+**Q68 — Fit zoom.** `fitZoom` uses `min(availW/width, availH/height)`,
+clamped to 25–100%, so the whole stage fits the visible wrap instead of
+the larger dimension overflowing. **Q69 — Flow slider persistence.**
+The editor flow slider previews on `input` and saves on `change` via
+`settings:save` (once per release, not per tick), so the size survives
+relaunch. **Q70 — Hotkey-taken warning.** `registerHotkey` returns
+whether registration succeeded; `settings:save` returns
+`{ settings, hotkeyOk }` and the Settings status shows “Saved, but
+hotkey … is already taken.” when it did not.
+**Evidence:** `viewport.ts:247`, `editor/index.ts` flow `change`
+listener, `main/state.ts:69-74` / `main/ipc.ts:23-26`,
+`tests/e2e/scenarios/quick-wins.mjs`.
+
+### Q71 — Cursor toggle in Settings (Decided 2026-12-25)
+**Decision:** the Settings window has a “Show cursor in captures”
+checkbox bound to `captureWithCursor` (default on), saved with the
+other fields. It sets the default for the overlay, whose cursor button
+remains a per-capture override (and still persists via
+`overlay:cursorPref`). **Evidence:** `src/renderer/settings/index.html`
+(`#cursor`), `src/renderer/settings/index.ts` load/Save.
 
 ### Q25 — External pastes become uploads
 **Decision:** a paste with no usable TinyShot meta (external app, breaking
@@ -657,12 +683,8 @@ so the Russian layout works.
 ## 10. Still assumed (not yet decided)
 
 - Start-on-login — no setting, no tray item, no `setLoginItemSettings`.
-- Hotkey-taken warning in the UI — console only.
-- Flow slider persistence from the editor — in-memory only (Settings
-  slider persists on Save).
 - Whether `hhmmss` 24-hour / `~/Pictures/Screenshots` default should be
   confirmed by the user (code already embodies both).
-- Fit zoom `min` vs `max` of ratios (`viewport.ts:247`) — defect, not a decision.
 
 ## 11. What is *not* decided (do not invent)
 
@@ -722,7 +744,9 @@ unless marked otherwise; none was ever explicitly decided.
   card grid, cell hover lift (`6b02d5e`).
 - **Q56 — Editor toolbar.** Icon groups, split-dropdown Shapes,
   shortcuts, Save button (`3da219d`).
-- **Q57 — Window sizes.** Browser 1100×760, settings 480×360
+- **Q57 — Window sizes.** Browser 1100×760, settings 480×440
+  (`src/main/windows.ts:45-75`); all windows hide Electron's default
+  menu bar (`autoHideMenuBar`).
   (`src/main/windows.ts:45-75`); editor 1100×800 is in §4.
 
 ### C. Limits / numbers
@@ -736,5 +760,5 @@ unless marked otherwise; none was ever explicitly decided.
   `src/main/windows.ts:166`).
 - **Q60 — Initial placeholder stage.** 800×600 before first open
   (`src/renderer/editor/context.ts:124`).
-- **Q61 — Fit zoom `max` of ratios.** Known defect, not a decision:
+- **Q61 — Fit zoom `max` of ratios.** Known defect, fixed by Q68:
   `viewport.ts:247` (see Q32).

@@ -159,3 +159,21 @@ handler, so the post-draw `suppressClick` flag survived and the first
 **Mitigation:** Hit stroke-only shapes at the top-edge midpoint (on the
 stroke, away from anchors), and clear `suppressClick` with a real
 `mousedown` + `mouseup` + `click` sequence, not a bare `click`.
+
+## 12. `JSON.stringify` of a promise is `{}`, and an invalid accelerator throws (2026-12-25)
+
+**Symptom:** `JSON.stringify((async () => ...)())` in `evalJs` returned
+`{}` (and `[object Object]` when nested), and `saveSettings` with
+`hotkey: 'ctrl+nosuchkey'` persisted the bad hotkey but the IPC never
+returned, so the restore save never ran and the next launch had no
+hotkey.
+
+**Cause:** `JSON.stringify` runs synchronously on the promise, before it
+resolves. Separately, `globalShortcut.register()` throws on an invalid
+accelerator instead of returning `false`; only a valid-but-taken
+accelerator returns `false`.
+
+**Mitigation:** Put `JSON.stringify` inside the async function (or return
+the object and let `returnByValue` carry it). Test `hotkeyOk` with a
+valid-but-reserved accelerator (`ctrl+alt+delete`), and restore the real
+hotkey in the same `evalJs`.
