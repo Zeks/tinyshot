@@ -10,6 +10,11 @@
   `npm install`, `npm i`, dependency addition, or version upgrade. Follow
   its rules (exact pins, committed lockfile, `ignore-scripts`, cooldown,
   `npm ci` + `npm audit` gate), and update it when the install is done.
+- **npm is just one vector.** Before installing *anything* (any package,
+  tool, binary, script, or dependency), do a cursory Google search for
+  recent security breaches of the technology you are about to install.
+  **Abort immediately if it can currently be compromised, and warn the
+  user** — do not install it anyway.
 
 ## Design document — mandatory (important)
 
