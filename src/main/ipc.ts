@@ -1,12 +1,13 @@
 import { app, BrowserWindow, ClipboardItem, clipboard, dialog, ipcMain, nativeImage, shell } from 'electron';
 import { activateMenuItem, getLastContextMenu, showBrowserContextMenu, showCanvasContextMenu, showFlowContextMenu } from './contextMenus';
+import { execFile } from 'node:child_process';
 import fs from 'node:fs';
 import { randomBytes } from 'node:crypto';
 import path from 'node:path';
 import { buildTree, listPngs, type BrowserTreeNode } from './browser';
 import type { Rect } from '../shared/geometry';
 import { CANVAS_FORMAT, parseCanvasEnvelope, parseSemVer } from '../shared/canvasFormat';
-import { buildUploadPath, canvasPathFor, isScrapPath, preservedCanvasPathFor, preservedScenePathFor, refCandidates, scenePathFor, scrapPathFor, tempPathFor, unscrapPath } from '../shared/naming';
+import { buildUploadPath, canvasPathFor, flattenedPathFor, isScrapPath, preservedCanvasPathFor, preservedScenePathFor, refCandidates, scenePathFor, scrapPathFor, tempPathFor, unscrapPath } from '../shared/naming';
 import type { Settings } from '../shared/settings';
 import { extractChunk, injectChunk, pngDimensions } from './pngChunk';
 import { captureAndSave, clearSnapshots, listRecent } from './capture';
@@ -161,6 +162,26 @@ function registerEditorIpc(state: AppState): void {
     fs.rmSync(scenePathFor(file), { force: true });
   });
   ipcMain.handle('editor:copyFiles', (_e, files: string[], mode?: string) => copyFilesToClipboard(files, mode === 'original' ? 'original' : 'canvas'));
+  // Flatten copy (Q75): pixel-only backup of the current canvas under
+  // flattened/, mirroring the source layout. The _canvas.png pixels win
+  // when present (the renderer flushes the open file first); otherwise
+  // the pristine original is the only pixels there are.
+  ipcMain.handle('editor:flattenCopy', (_e, files: string[]) => {
+    let last: string | null = null;
+    for (const file of Array.isArray(files) ? files : []) {
+      if (typeof file !== 'string' || !fs.existsSync(file)) continue;
+      const canvas = canvasPathFor(file);
+      const dest = flattenedPathFor(file);
+      writeAtomic(dest, fs.readFileSync(fs.existsSync(canvas) ? canvas : file));
+      last = dest;
+    }
+    // Reveal the copy in Explorer (folder opened, file selected); with a
+    // multi-select the last written copy is the one left selected.
+    // `shell.showItemInFolder` opened no window in this Electron/Win11
+    // combo, so use explorer.exe /select directly.
+    if (last) execFile('explorer.exe', [`/select,${last}`], () => {});
+    return last;
+  });
   ipcMain.handle('editor:scrap', (_e, file: string) => {
     const move = (src: string, kind: 'screenshot' | 'canvas' | 'scene'): void => {
       if (!fs.existsSync(src)) return;

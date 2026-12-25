@@ -14,7 +14,7 @@ export function activateMenuItem(label: string): void {
 }
 
 export interface FlowMenuArgs { file: string; targets: string[]; x: number; y: number; hasStash: boolean }
-export type FlowMenuAction = 'open' | 'copy-canvas' | 'copy-original' | 'restore' | 'revert' | 'delete';
+export type FlowMenuAction = 'open' | 'copy-canvas' | 'copy-original' | 'flatten-copy' | 'restore' | 'revert' | 'delete';
 
 export function showFlowContextMenu(win: BrowserWindow, args: FlowMenuArgs): void {
   const { targets } = args;
@@ -23,6 +23,7 @@ export function showFlowContextMenu(win: BrowserWindow, args: FlowMenuArgs): voi
     { label: 'Open', click: () => send('open') },
     { label: `Copy${targets.length > 1 ? ` (${targets.length})` : ''}  (Ctrl+C)`, click: () => send('copy-canvas') },
     { label: `Copy original${targets.length > 1 ? ` (${targets.length})` : ''}`, click: () => send('copy-original') },
+    { label: `Flatten copy${targets.length > 1 ? ` (${targets.length})` : ''}`, click: () => send('flatten-copy') },
     ...(args.hasStash ? [{ label: 'Restore canvas', click: () => send('restore') }] : []),
     { label: 'Revert to original', click: () => send('revert') },
     { label: targets.length > 1 ? `Delete ${targets.length}…` : 'Delete…', click: () => send('delete') },

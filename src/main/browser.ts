@@ -10,7 +10,8 @@ export interface BrowserTreeNode {
   children: BrowserTreeNode[];
 }
 
-const PRUNED = new Set(['canvases', 'temp']);
+// flattened/ is a manual pixel backup (Q75), not live content: never browse it.
+const PRUNED = new Set(['canvases', 'temp', 'flattened']);
 
 function walk(dir: string): BrowserTreeNode[] {
   let entries: fs.Dirent[];

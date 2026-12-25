@@ -104,6 +104,21 @@ export function preservedCanvasPathFor(file: string, version: string): string {
   return canvasPathFor(file).replace(/\.png$/i, `.${version}.png`);
 }
 
+/**
+ * flattened/<same relative path as the source> — a pixel-only backup copy
+ * of the current canvas (Q75): `screenshots/YYYYMMDD/<stem>.png` mirrors to
+ * `flattened/screenshots/YYYYMMDD/<stem>.png` (same subfolders, same file
+ * name, no `_canvas` suffix). A manual backup for valuable work, not a
+ * second live store: nothing reads from here.
+ */
+export function flattenedPathFor(file: string): string {
+  const { targetFolder, stem } = parseScreenshotPath(file);
+  const rel = path.relative(targetFolder, file);
+  return rel && !rel.startsWith('..') && !path.isAbsolute(rel)
+    ? path.join(targetFolder, 'flattened', rel)
+    : path.join(targetFolder, 'flattened', `${stem}.png`);
+}
+
 /** temp/<stem>_canvas.json — a stashed (reverted) canvas, valid until relaunch. */
 export function tempPathFor(file: string): string {
   const { targetFolder, stem } = parseScreenshotPath(file);

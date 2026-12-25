@@ -41,6 +41,7 @@ export interface TinyshotApi {
   browserCopyPath(file: string): Promise<void>;
   browserDeletePermanently(file: string): Promise<void>;
   copyFiles(files: string[], mode?: 'canvas' | 'original'): Promise<void>;
+  flattenCopy(files: string[]): Promise<string | null>;
   flowMenu(args: { file: string; targets: string[]; x: number; y: number; hasStash: boolean }): Promise<void>;
   onFlowMenuAction(cb: (args: { action: string; file: string; targets: string[] }) => void): void;
   canvasMenu(args: { x: number; y: number; count: number }): Promise<void>;
@@ -97,6 +98,7 @@ const api: TinyshotApi = {
   browserCopyPath: (file) => ipcRenderer.invoke('browser:copyPath', file),
   browserDeletePermanently: (file) => ipcRenderer.invoke('browser:deletePermanently', file),
   copyFiles: (files, mode = 'canvas') => ipcRenderer.invoke('editor:copyFiles', files, mode),
+  flattenCopy: (files) => ipcRenderer.invoke('editor:flattenCopy', files),
   flowMenu: (args) => ipcRenderer.invoke('editor:flowMenu', args),
   onFlowMenuAction: (cb) => ipcRenderer.on('editor:flowMenuAction', (_e, args) => cb(args)),
   canvasMenu: (args) => ipcRenderer.invoke('editor:canvasMenu', args),
