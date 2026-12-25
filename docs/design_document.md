@@ -66,7 +66,7 @@ and `persistence.ts`; collage paste in `clipboard.ts`.
 | Q7 | Shapes/Arrows dropdowns, rect/ellipse/simple arrow only | Decided; Arrows is a button, not a dropdown |
 | Q8 | Erase = drag rectangle → transparent | Decided |
 | Q9 | Blur = Gaussian, radius 8px | Revised (was pixelate) |
-| Q10 | Portable exe only; no installer, no auto-update | Decided |
+| Q10 | Portable exe only; no installer, no auto-update | Superseded by Q72 |
 | Q11 | Flow click replaces the single canvas; state preserved per file | Decided |
 | Q12 | `Ctrl+C` copies the current edited canvas | Decided; flow `Ctrl+C` refined by Q35 |
 | Q13 | Paste at native size, top-left at cursor | Decided |
@@ -128,6 +128,7 @@ and `persistence.ts`; collage paste in `clipboard.ts`.
 | Q69 | Editor flow slider persists on `change` | Decided (2026-12-25) |
 | Q70 | Hotkey-taken warning in the Settings status | Decided (2026-12-25) |
 | Q71 | Cursor toggle in Settings (default for captures) | Decided (2026-12-25) |
+| Q72 | NSIS installer asks for the screens folder, seeds `settings.json` | Decided (2026-12-25) |
 
 ---
 
@@ -145,7 +146,7 @@ modules; main/preload as CommonJS.
 (X11 vs Wayland) is deferred until Windows 11 works and must not block v1.
 **Current state:** Windows-only in practice — the cursor grabber is a
 PowerShell/Win32 daemon (`src/main/cursor.ts`), distribution is
-`electron-builder --win portable` (`package.json:12`). No Linux work exists.
+`electron-builder --win nsis` (`package.json:12`, Q72). No Linux work exists.
 
 ### Q10 — Portable exe only
 **Decision:** Portable zip/exe only. No installer, no auto-update in v1.
@@ -153,6 +154,23 @@ Unzip and run; the app starts in the tray and stays there on
 `window-all-closed` (`src/main/index.ts:50-52`). **Evidence:**
 `npm run dist` → `electron-builder --win portable`, output `release/`,
 `appId com.tinyshot`, version `0.1.0`. No zip target exists (exe only).
+**Superseded by Q72** (NSIS installer; portable target dropped).
+
+### Q72 — NSIS installer with a screens-folder page
+**Decision:** `npm run dist` → `electron-builder --win nsis`
+(`package.json:12`, `build.win.target: "nsis"`), wizard-style
+(`oneClick: false`, installation directory changeable, desktop shortcut).
+`build/installer.nsh` (`nsis.include`) adds a custom page after the
+install-directory page asking which folder to keep screens in (default
+`%USERPROFILE%\Pictures\Screenshots`, Browse via
+`nsDialogs::SelectFolderDialog`), then `customInstall` creates that folder
+and seeds `userData/settings.json` with the chosen `targetFolder` (plus
+the other defaults) — only where `settings.json` does not already exist,
+in both `%APPDATA%\TinyShot` and `%ProgramData%\TinyShot`, so reinstalls
+and upgrades keep their settings and either install mode finds its seed.
+Silent installs skip the page and use the default. No auto-update.
+**Evidence:** `release/TinyShot Setup 0.1.0.exe` (116 MB, unsigned);
+silent `/S /currentuser` install verified to write both seed files.
 
 ### Q3 — Default hotkey
 **Decision:** `Ctrl+PrintScreen` (`ctrl+printscreen`), rebindable in Settings

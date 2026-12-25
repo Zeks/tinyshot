@@ -1,13 +1,13 @@
 import { deflateSync } from 'node:zlib';
 import { writeFileSync, mkdirSync } from 'node:fs';
 
-const SIZE = 32;
+const SIZE = 256; // electron-builder requires >= 256x256 for installer icons
 // Teal square with a white "S"-ish crosshair.
 const pixels = Buffer.alloc(SIZE * SIZE * 4);
 for (let y = 0; y < SIZE; y++) {
   for (let x = 0; x < SIZE; x++) {
     const i = (y * SIZE + x) * 4;
-    const cross = (x >= 15 && x <= 16) || (y >= 15 && y <= 16);
+    const cross = (x >= SIZE / 2 - 1 && x < SIZE / 2 + 1) || (y >= SIZE / 2 - 1 && y < SIZE / 2 + 1);
     pixels[i] = cross ? 255 : 26;
     pixels[i + 1] = cross ? 255 : 127;
     pixels[i + 2] = cross ? 255 : 55;

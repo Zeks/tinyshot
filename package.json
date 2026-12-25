@@ -1,4 +1,4 @@
-﻿{
+{
   "name": "tinyshot",
   "version": "0.1.0",
   "description": "Personal screenshotter: tray, global hotkey, region capture, canvas editor",
@@ -9,7 +9,7 @@
     "test": "node scripts/copy-shared.mjs && vitest run",
     "test:e2e": "node tests/e2e/run.mjs",
     "make-icon": "node scripts/make-icon.mjs",
-    "dist": "npm run build && electron-builder --win portable"
+    "dist": "npm run build && electron-builder --win nsis"
   },
   "dependencies": {
     "konva": "9.3.22"
@@ -32,8 +32,15 @@
       "build/icon.png"
     ],
     "win": {
-      "target": "portable",
+      "target": "nsis",
       "icon": "build/icon.png"
+    },
+    "nsis": {
+      "include": "build/installer.nsh",
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "shortcutName": "TinyShot"
     }
   },
   "allowScripts": {
