@@ -86,6 +86,7 @@ export function initClipboard(ctx: EditorContext): void {
           tag(node, 'paste');
           hooks.wire(node);
           layer.add(node as Konva.Shape);
+          node.draggable(state.tool === 'select'); // as in rebuild(): born draggable:true
           tr.moveToTop();
           tr.nodes([node]);
           hooks.fitCanvas();

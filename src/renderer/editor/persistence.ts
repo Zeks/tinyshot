@@ -140,6 +140,8 @@ export function initPersistence(ctx: EditorContext): void {
     if (refFile) setRef(node, refOf(refFile));
     hooks.wire(node);
     layer.add(node as Konva.Shape);
+    // As in rebuild(): setTool only saw the nodes present at toggle time.
+    node.draggable(state.tool === 'select');
     tr.moveToTop();
     hooks.fitCanvas();
     hooks.centerInViewport();
