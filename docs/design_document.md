@@ -118,6 +118,7 @@ and `persistence.ts`; collage paste in `clipboard.ts`.
 | Q59 | Debounces/timeouts: 120 ms thumbs; 3 s close-flush | Code-only |
 | Q60 | Initial placeholder stage 800×600 | Code-only |
 | Q61 | Fit zoom `max` of ratios — known defect | Code-only (defect) |
+| Q62 | Overlay covers full display bounds, not work area | Decided (2026-12-25) |
 
 ---
 
@@ -173,6 +174,23 @@ virtual-screen coordinates; each window paints its local slice
 per-display intersections are cropped from the snapshots and stitched on a
 hidden canvas at the max `scaleFactor` of the intersecting displays
 (`src/main/capture.ts:97-145`).
+
+### Q62 — Overlay covers full display bounds, not work area
+**Decision (2026-12-25, user report):** each overlay window must cover
+the display's full `bounds`, taskbar strip included. Windows clamps a
+window sized only in the `BrowserWindow` constructor to the work area
+(48px short on this machine), squashing the full-bounds snapshot into
+a shorter viewport — a drag that looked right on the highlight then
+cropped short at the bottom in the editor. So `showOverlay` calls
+`win.setBounds(display.bounds)` after construction and again after
+load (a second `setBounds` sticks; constructor-only does not), and
+the overlay additionally rescales the accepted rect from viewport
+(CSS) px to display (DIP) px via `scaleRectToDisplay` using the
+`bounds` sent in `overlay:init`, so a future clamp still crops under
+the highlight. **Evidence:** `src/main/windows.ts:99-107,115-117`,
+`src/renderer/overlay/index.ts:175-183`, `src/shared/geometry.ts`
+(`scaleRectToDisplay`), `tests/e2e/scenarios/multi-monitor.mjs`
+(inner size must equal `__displaySize`).
 
 ### Q29 — Frozen snapshot + real cursor (Code-only)
 **Decision (by commit):** at the hotkey, freeze the displays first, then let

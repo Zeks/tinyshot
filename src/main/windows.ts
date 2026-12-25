@@ -98,9 +98,14 @@ export async function showOverlay(state: AppState): Promise<void> {
       webPreferences: { preload: preloadPath(), contextIsolation: true, nodeIntegration: false },
     });
     win.setAlwaysOnTop(true, 'screen-saver');
+    // The constructor alone clamps the window to the display's work area
+    // (48px taskbar strip), squashing the full-bounds snapshot into a
+    // shorter viewport; a second setBounds sticks at the full bounds.
+    // Re-apply after load too, before the window is shown.
+    win.setBounds(display.bounds);
     win.on('closed', () => state.overlayWins.delete(display.id));
     state.overlayWins.set(display.id, win);
-    loads.push(win.loadFile(renderer('overlay')).then(() => undefined));
+    loads.push(win.loadFile(renderer('overlay')).then(() => { win.setBounds(display.bounds); }));
     // Do NOT show yet: desktopCapturer photographs the screen, so a shown
     // window would be captured as part of its own snapshot (gray on gray).
   }
@@ -114,6 +119,7 @@ export async function showOverlay(state: AppState): Promise<void> {
     const fc = state.frozenCursor;
     win.webContents.send('overlay:init', {
       origin: { x: display.bounds.x, y: display.bounds.y },
+      bounds: { width: display.bounds.width, height: display.bounds.height },
       dataUrl: snap ? `data:image/png;base64,${snap.png.toString('base64')}` : null,
       // Cursor as recorded at hotkey time, display-local DIP.
       cursor: fc ? { x: fc.x - display.bounds.x, y: fc.y - display.bounds.y } : null,

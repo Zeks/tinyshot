@@ -10,10 +10,13 @@ export default async function () {
   for (const p of pages) {
     const c = await connect(p);
     conns.push(c);
-    infos.push(JSON.parse(await c.evalJs('JSON.stringify({ w: window.innerWidth, h: window.innerHeight, origin: window.__origin })')));
+    infos.push(JSON.parse(await c.evalJs('JSON.stringify({ w: window.innerWidth, h: window.innerHeight, origin: window.__origin, display: window.__displaySize })')));
   }
-  // Each window must exactly match its display's size/origin.
-  for (const info of infos) assert.ok(info.w > 0 && info.h > 0 && info.origin, `bad window info: ${JSON.stringify(info)}`);
+  // Each window must exactly match its display's size/origin: Windows
+  // clamps a constructor-sized window to the work area (48px taskbar
+  // strip), which squashes the snapshot and crops the capture short
+  // at the bottom. Inner size must equal the full display bounds.
+  for (const info of infos) assert.deepEqual([info.w, info.h], [info.display?.width, info.display?.height], `overlay window must cover full display bounds: ${JSON.stringify(info)}`);
   const first = conns[0];
   const last = conns[conns.length - 1];
   await first.evalJs("document.body.dispatchEvent(new MouseEvent('mousedown', { clientX: 100, clientY: 100, bubbles: true })); 'down'");
