@@ -122,6 +122,7 @@ and `persistence.ts`; collage paste in `clipboard.ts`.
 | Q63 | Scrollwheel over the flow scrolls the flow horizontally | Decided (2026-12-25) |
 | Q64 | Context menus are native OS menus (Menu.popup) | Decided (2026-12-25) |
 | Q65 | Canvas element right-click context menu; Copy = ref + actions | Decided (2026-12-25) |
+| Q66 | Selection opacity slider at the union's bottom-right corner | Decided (2026-12-25) |
 
 ---
 
@@ -427,6 +428,28 @@ the selection within the layer (preserving its relative order; the
 Transformer always stays topmost). Paste anchors at the right-click
 stage position. `Ctrl+X` (Cut) and `Ctrl+D` (Duplicate) hotkeys were
 added alongside.
+
+### Q66 — Selection opacity slider (Decided 2026-12-25)
+**Decision:** when one or more canvas elements are selected, a small
+opacity slider appears below the total selection — the union bounds of
+all selected nodes — 12px below its bottom edge, with the slider's
+right edge aligned with the selection's right edge (no flip or clamp:
+a narrow selection at the left edge or one at the bottom still keeps
+the alignment). It is a DOM overlay in the stage holder, repositioned
+every animation frame so it follows drags, resizes, zoom and stage
+growth. Hidden when nothing is selected. The slider is about 1/3
+smaller than the original right-side version (60px range, 11px text).
+The slider is 0–100%, step 1; it shows the first
+selected node's opacity (mixed selections display the first node's
+value) and moving it sets **every** selected node to the same absolute
+opacity, live. A slider drag is one undo step (snapshot on first
+`input`) and autosaves on `change`. Opacity is per node (Konva
+`opacity()`, 0–1), serialized as `opacity` in the scene (omitted when
+1) and clamped to 0–1 on load, so it round-trips through save,
+undo/redo, copy/paste and duplicate like any other node field.
+**Evidence:** `src/renderer/editor/opacity.ts`
+(`opacityControlPosition`), `scene.ts` serialize/rebuild,
+`canvasFormat.ts` sanitize, `tests/e2e/scenarios/opacity.mjs`.
 
 ### Q25 — External pastes become uploads
 **Decision:** a paste with no usable TinyShot meta (external app, breaking

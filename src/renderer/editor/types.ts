@@ -11,7 +11,8 @@ export interface Serialized {
   x: number; y: number; width: number; height: number;
   scaleX: number; scaleY: number;
   src?: string; ref?: ImageRef; text?: string; fontSize?: number; stroke?: string; strokeWidth?: number; fill?: string;
-  points?: number[]; blurRadius?: number;
+  points?: number[]; blurRadius?: number; /** 0–1; omitted when 1 (fully opaque). */
+  opacity?: number;
 }
 
 /** A whole canvas as serialized: node positions are in stage coords, so the

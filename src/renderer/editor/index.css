@@ -65,6 +65,13 @@ body { display: flex; flex-direction: column; overflow: hidden; }
 #stageHolder .konvajs-content { background-image: conic-gradient(#ffffff 25%, #d9d9d9 0 50%, #ffffff 0 75%, #d9d9d9 0); background-size: 20px 20px; }
 #stageHolder .textEdit { position: absolute; z-index: 10; font-family: Arial, sans-serif; line-height: 1; background: transparent; border: 1px dashed #1a7f37; outline: none; padding: 0; margin: 0; resize: none; overflow: hidden; caret-color: #1a7f37; }
 #stageHolder .textCaret { position: absolute; z-index: 11; width: 4px; background: #1a7f37; pointer-events: none; animation: textBlink 1s steps(1) infinite; }
+/* Selection opacity slider: DOM overlay next to the selection's bottom-right
+   corner (see opacity.ts). [hidden] needs an explicit rule: display:flex
+   below would otherwise beat the UA [hidden] display:none. */
+#opacityControl { position: absolute; z-index: 12; display: flex; align-items: center; gap: 4px; padding: 3px 6px; background: #fff; border: 1px solid #ccc; border-radius: 6px; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.18); font-size: 11px; color: #444; }
+#opacityControl[hidden] { display: none; }
+#opacityControl input { width: 60px; height: 16px; }
+#opacityControl output { min-width: 28px; text-align: right; }
 @keyframes textBlink { 50% { opacity: 0; } }
 #flowWrap { border-top: 1px solid #ccc; display: flex; flex-direction: column; }
 #flow { display: flex; gap: 8px; overflow-x: auto; padding: 8px; }
