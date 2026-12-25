@@ -244,6 +244,54 @@ No code-signing certificate is configured, so electron-builder prints
 Windows SmartScreen warns on first launch. Expected until signing is
 added. Also expected: `author is missed in the package.json`.
 
+### 13. `FileWrite` turns `\t` in a path into a literal tab
+
+**Symptom:** picking `E:\testshots` in the page wrote
+`E:` + tab + `estshots` into `settings.json` (and created a
+tab-named folder).
+
+**Cause:** `FileWrite` (and `CreateDirectory`) `UnEscape` their string
+arguments at runtime, *after* variable expansion — so `\t` in the
+expanded value becomes a tab, `\n` a newline, `\\` a single backslash.
+The compile-time `$\t`/`$\r`/`$\n` escapes are a different mechanism
+(NSIS Chapter 4, "Constants Used in Strings") and do not protect a
+runtime value.
+
+**Fix (NSIS Wiki, `StrRep`):** double every backslash in `$screensFolder`
+once, right after the page's leave function reads the text field (and
+in the `customInstall` silent fallback, which has no page):
+`${StrRep} $screensFolder $screensFolder '\' '\\'`. `UnEscape` then
+collapses `\\` back to `\` and leaves `\t` alone. The `StrRep` macro
+and function are inlined in `build/installer.nsh` (installer-only;
+the `un.` variant is omitted to keep the uninstaller build warning-free).
+
+**Check:** temporarily set the silent fallback default to
+`$PROFILE\testshots`, build, silent-install, and confirm with
+`python -c "import json; print(repr(...['targetFolder']))"` that the
+result is `'C:\\Users\\zeks\\testshots'` (`\\t` = real backslash),
+then revert the default and rebuild.
+
+### 14. Seed-only-if-missing lets a dev-run `settings.json` survive
+
+**Symptom:** the page correctly showed `E:\testshots`, install
+completed, but the installed app still used
+`C:\Users\zeks\Pictures\Screenshots` (the dev default).
+
+**Cause:** `customInstall` seeded only where `settings.json` did not
+exist yet. A dev run (`electron .`) writes
+`%APPDATA%\tinyshot\settings.json` (same case-insensitive directory as
+`%APPDATA%\TinyShot`), so the seed was skipped and the app read the
+stale dev file. The page was fine; the seed guard was the bug.
+(Dev builds now use `%APPDATA%\tinyshot-dev` instead — Q73 — so this
+can only bite for legacy dev folders.)
+
+**Fix:** seed unconditionally in both `%APPDATA%\TinyShot` and
+`%ProgramData%\TinyShot` — the page choice wins on every install.
+
+**Check:** with an existing seed (`E:\testshots`), drive the wizard
+interactively (screen capture + clicks, restore only, no maximize) and
+confirm the seed is overwritten with the page default.
+
 ## Verifying
 
 Silent install (validates `customInstall` + the seed, not the page):
