@@ -95,7 +95,7 @@ and `persistence.ts`; collage paste in `clipboard.ts`.
 | Q36 | Durability: unique captures, atomic queued saves, close-flush | Code-only |
 | Q37 | Browser delete/permanent delete, Ctrl+wheel thumbs | Code-only |
 | Q38 | Process: design document updated in the same commit | Decided (`42df014`) |
-| Q39 | **Reserved:** original + actions model (canvas = `{ref}` + items) — proposed, not yet recorded | — |
+| Q39 | Original + actions model: canvas = `{ref}` + items; `_canvas.png` derived only | Decided (by commit) |
 | Q40 | Single-instance lock | Code-only |
 | Q41 | Startup fold of stray `canvases/` into target | Code-only |
 | Q42 | Tray “Open Editor” falls back to most-recent | Code-only |
@@ -378,6 +378,51 @@ editor rebuilds a `paste` node by ref (no base64 blob in the scene).
 ---
 
 ## 7. Persistence & formats
+
+### Q39 — Original + actions model
+
+**Decision (by commit):** an edited canvas is **not a picture**. It is
+the pristine original, identified only by a reference, plus a list of
+actions applied to it:
+
+```
+canvas = { ref: { stem, dateFolder } } + items[]
+```
+
+- The original PNG is **never altered** (`f05cb4a`). The scene
+  (`<stem>_canvas.json`) carries one `base` item with only a `ref`
+  (stem + date folder, never a path, never pixels) plus shape / arrow /
+  text / blur / erase items (`src/renderer/editor/types.ts:6-15`,
+  `src/renderer/editor/scene.ts:47-67,82-95`). On save, a ref-less base
+  is re-read from the pristine original
+  (`src/renderer/editor/persistence.ts:98-99`).
+- `<stem>_canvas.png` is a **derived export only** — a flattened
+  rendering of the live bounds for external apps, thumbnails, and
+  Save As. It is never the source of truth; the scene is.
+- **Copy = ref + items, never pixels.** Editor `Ctrl+C` demotes `base`
+  → `paste` with `ref: refOf(currentFile)`, `src: undefined`
+  (`src/renderer/editor/clipboard.ts:41-44`); flow Copy reads the scene
+  and does the same demotion (`src/main/ipc.ts:317-323`); browser
+  `Ctrl+C` copies pure `paste` refs (`src/main/ipc.ts:257-260`).
+  Paste rebuilds nodes by resolving the ref (`scene.ts:82-95`).
+
+**Known exceptions (leaks — pixels escape the model):**
+
+1. **No-scene fallback.** Flow Copy embeds the flattened `_canvas.png`
+   as base64 `src` when no scene exists (`src/main/ipc.ts:326-330`);
+   opening with no scene makes it the `base` itself, annotations baked
+   in (`src/renderer/editor/persistence.ts:200`).
+2. **Blur serializes its pixel patch** (`src`), not just region +
+   radius (`src/renderer/editor/scene.ts:67,75,110`).
+3. **External paste** falls back to inline `src` pixels if the
+   `uploads/` write fails (`src/renderer/editor/clipboard.ts:72-91`).
+4. **`Ctrl+C` also writes flattened pixels** for external apps — by
+   design, but Q12's wording ("flattened PNG exactly as it looks now")
+   hides the ref payload.
+
+No code changes needed unless the leaks are closed. Dealing with
+`_canvas.png` (strictly needed nowhere; currently load-bearing in
+open fallback, flow tiles, and flow Copy) is deferred.
 
 ### Q28 — Save model (Code-only; supersedes Q6)
 **Decision (by commit):** the original PNG is **never altered**. Edits
