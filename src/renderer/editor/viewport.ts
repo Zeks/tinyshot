@@ -244,7 +244,7 @@ export function initViewport(ctx: EditorContext): void {
     const availW = Math.max(50, wrap.clientWidth - 32);
     const availH = Math.max(50, wrap.clientHeight - 32);
     const { width, height } = coordSize();
-    const scale = Math.min(1, Math.max(0.25, availW / width, availH / height));
+    const scale = Math.min(1, Math.max(0.25, Math.min(availW / width, availH / height)));
     applyZoom(scale, 0, 0);
     wrap.scrollTo(0, 0);
   }

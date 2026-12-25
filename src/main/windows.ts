@@ -60,6 +60,7 @@ export function openBrowser(state: AppState): void {
   state.browserWin = new BrowserWindow({
     width: 1100,
     height: 760,
+    autoHideMenuBar: true,
     title: 'TinyShot Browser',
     webPreferences: { preload: preloadPath(), contextIsolation: true, nodeIntegration: false },
   });
@@ -75,7 +76,8 @@ export function openSettings(state: AppState): void {
   }
   state.settingsWin = new BrowserWindow({
     width: 480,
-    height: 360,
+    height: 440,
+    autoHideMenuBar: true,
     title: 'TinyShot Settings',
     webPreferences: { preload: preloadPath(), contextIsolation: true, nodeIntegration: false },
   });
@@ -164,6 +166,7 @@ export function openEditor(state: AppState, file: string, displayId?: number, vi
     y,
     width,
     height,
+    autoHideMenuBar: true,
     title: 'TinyShot Editor',
     webPreferences: { preload: preloadPath(), contextIsolation: true, nodeIntegration: false },
   });

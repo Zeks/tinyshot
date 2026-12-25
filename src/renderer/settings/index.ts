@@ -5,6 +5,7 @@ const hotkeyBtn = $('hotkey');
 const folderInput = $<HTMLInputElement>('folder');
 const thumb = $<HTMLInputElement>('thumb');
 const thumbOut = $<HTMLOutputElement>('thumbOut');
+const cursor = $<HTMLInputElement>('cursor');
 const status = $('status');
 
 let settings: Settings | null = null;
@@ -36,6 +37,7 @@ async function load(): Promise<void> {
   folderInput.value = settings.targetFolder;
   thumb.value = String(settings.flowThumbSize);
   thumbOut.textContent = `${settings.flowThumbSize}px`;
+  cursor.checked = settings.captureWithCursor;
 }
 
 hotkeyBtn.addEventListener('click', () => {
@@ -63,13 +65,14 @@ thumb.addEventListener('input', () => {
 
 $('save').addEventListener('click', async () => {
   if (!settings) return;
-  const saved = await window.tinyshot.saveSettings({
+  const { settings: saved, hotkeyOk } = await window.tinyshot.saveSettings({
     ...settings,
     targetFolder: folderInput.value.trim() || settings.targetFolder,
     flowThumbSize: Number(thumb.value),
+    captureWithCursor: cursor.checked,
   });
   settings = saved;
-  status.textContent = 'Saved.';
+  status.textContent = hotkeyOk ? 'Saved.' : `Saved, but hotkey ${saved.hotkey} is already taken.`;
 });
 
 void load();

@@ -47,6 +47,13 @@ flowSize.addEventListener('input', () => {
     img.style.width = `${Math.max(1, Math.round(size * ratio))}px`;
   });
 });
+// Persist on release (change), not on every input tick: saveSettings
+// re-registers the hotkey, and the value must survive relaunch (Q69).
+flowSize.addEventListener('change', () => {
+  if (!state.settings) return;
+  void window.tinyshot.saveSettings({ ...state.settings, flowThumbSize: Number(flowSize.value) })
+    .then(({ settings: saved }) => { state.settings = saved; });
+});
 
 // Global editor keys: Delete, zoom, undo/redo, Ctrl+C/V/S.
 // A flow selection takes precedence: Enter opens, Ctrl+C copies the

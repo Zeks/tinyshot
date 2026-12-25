@@ -22,8 +22,7 @@ function registerSettingsIpc(state: AppState, deps: IpcDeps): void {
   ipcMain.handle('settings:get', () => state.settings);
   ipcMain.handle('settings:save', (_e, next: Settings) => {
     saveSettings(state, next);
-    registerHotkey(state, deps.showOverlay);
-    return state.settings;
+    return { settings: state.settings, hotkeyOk: registerHotkey(state, deps.showOverlay) };
   });
   ipcMain.handle('settings:pickFolder', async () => {
     const res = await dialog.showOpenDialog({ properties: ['openDirectory', 'createDirectory'] });

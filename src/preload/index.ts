@@ -4,7 +4,7 @@ import type { Settings } from '../shared/settings';
 
 export interface TinyshotApi {
   getSettings(): Promise<Settings>;
-  saveSettings(s: Settings): Promise<Settings>;
+  saveSettings(s: Settings): Promise<{ settings: Settings; hotkeyOk: boolean }>;
   pickFolder(): Promise<string | null>;
   capture(args: { rect: Rect; origin: { x: number; y: number }; withCursor?: boolean }): Promise<string | null>;
   closeOverlay(): Promise<void>;

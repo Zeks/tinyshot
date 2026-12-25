@@ -1,6 +1,7 @@
 * { box-sizing: border-box; }
 body { font-family: system-ui, sans-serif; padding: 20px; display: flex; flex-direction: column; gap: 14px; }
 label { display: flex; flex-direction: column; gap: 6px; font-weight: 600; }
+label.inline { flex-direction: row; align-items: center; gap: 8px; }
 .row { display: flex; gap: 8px; align-items: center; }
 input[type='text'] { flex: 1; padding: 6px; }
 input[type='range'] { flex: 1; }
