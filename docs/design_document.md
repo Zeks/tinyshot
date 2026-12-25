@@ -122,7 +122,8 @@ and `persistence.ts`; collage paste in `clipboard.ts`.
 | Q63 | Scrollwheel over the flow scrolls the flow horizontally | Decided (2026-12-25) |
 | Q64 | Context menus are native OS menus (Menu.popup) | Decided (2026-12-25) |
 | Q65 | Canvas element right-click context menu; Copy = ref + actions | Decided (2026-12-25) |
-| Q66 | Selection opacity slider at the union's bottom-right corner | Decided (2026-12-25) |
+| Q66 | Selection opacity slider below the selection, right-edge aligned | Decided (2026-12-25) |
+| Q67 | Tray “Open Managed Folder” opens the `targetFolder` root | Decided (2026-12-25) |
 
 ---
 
@@ -239,7 +240,11 @@ fallbacks (`src/shared/settings.ts:21-32`). Defaults: hotkey
 cursor on. The Settings UI has only hotkey, folder, flow slider, and Save —
 **no cursor toggle** (overlay only) and **no start-on-login** (none exists).
 The tray menu is: Open Editor, Browse Screenshots, Open Screenshots Folder,
-Settings, Quit (`src/main/windows.ts:7-43`).
+Open Managed Folder, Settings, Quit (`src/main/windows.ts:7-52`). “Open
+Managed Folder” opens the `targetFolder` root itself (the managed folder:
+`screenshots/`, `canvases/`, `uploads/`, `scrap/`, `temp/`), created if
+missing, via `shell.openPath` — distinct from “Open Screenshots Folder”,
+which opens only the `screenshots/` subfolder. (Q67)
 
 ---
 

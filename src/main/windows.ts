@@ -34,6 +34,15 @@ export function createTray(state: AppState, openEditor: (file: string, displayId
           void shell.openPath(dir);
         },
       },
+      {
+        // The managed root: screenshots/, canvases/, uploads/, scrap/ and
+        // temp/ all live under it (unlike the screenshots/ subfolder above).
+        label: 'Open Managed Folder',
+        click: () => {
+          fs.mkdirSync(state.settings.targetFolder, { recursive: true });
+          void shell.openPath(state.settings.targetFolder);
+        },
+      },
       { type: 'separator' },
       { label: 'Settings', click: () => openSettings(state) },
       { type: 'separator' },
