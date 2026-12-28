@@ -4,6 +4,16 @@
 
 - **Do NOT run subagents.** Do all work in this session, directly. Never delegate to a child/explore/general agent.
 
+## No automatic commits or pushes (important)
+
+- **Never commit, push, merge, or tag on your own.** Leave changes
+  uncommitted and unpushed in the working tree and report them.
+- Only do it when the user explicitly says so in that message
+  ("commit", "push", "merge", "tag", "release"). A request to build,
+  test, fix, or document is **not** permission to commit or push.
+- Work on a feature branch, never directly on `master`; ask before
+  merging. (Q22, Q23.)
+
 ## npm security — mandatory (important)
 
 - **Read `docs/npm-security.md` before installing anything** — before any
