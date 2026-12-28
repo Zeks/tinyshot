@@ -14,7 +14,7 @@ import { captureAndSave, clearSnapshots, listRecent } from './capture';
 import { registerHotkey, saveSettings, writeAtomic, type AppState } from './state';
 
 export interface IpcDeps {
-  openEditor: (file: string, displayId?: number, viaBrowser?: boolean) => void;
+  openEditor: (file: string, displayId?: number, viaBrowser?: boolean, freshCapture?: boolean) => void;
   showOverlay: () => void;
   openBrowser: (state: AppState) => void;
 }
@@ -35,7 +35,7 @@ function registerOverlayIpc(state: AppState, deps: IpcDeps): void {
   ipcMain.handle('overlay:capture', async (_e, args: { rect: Rect; origin: { x: number; y: number }; withCursor?: boolean }) => {
     try {
       const { file, displayId } = await captureAndSave(state, { x: args.rect.x + args.origin.x, y: args.rect.y + args.origin.y, width: args.rect.width, height: args.rect.height }, args.withCursor !== false);
-      deps.openEditor(file, displayId);
+      deps.openEditor(file, displayId, false, true);
       return file;
     } catch (err) {
       console.error('capture failed', err);

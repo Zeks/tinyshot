@@ -41,7 +41,7 @@ app.whenReady().then(() => {
     }
   } catch { /* no stray canvases */ }
   registerIpc(state, {
-    openEditor: (file, displayId, viaBrowser) => openEditor(state, file, displayId, viaBrowser),
+    openEditor: (file, displayId, viaBrowser, freshCapture) => openEditor(state, file, displayId, viaBrowser, freshCapture),
     showOverlay: () => showOverlay(state),
     openBrowser: (s) => openBrowser(s),
   });

@@ -71,6 +71,8 @@ export interface Hooks {
   setStageSize(width: number, height: number): void;
   applyZoom(scale: number, x: number, y: number): void;
   fitZoom(): void;
+  /** Fit the live screenshot (not the whole stage) into the viewport (Q79). */
+  fitScreenshot(): void;
   actualSize(): void;
   captureView(): ViewState;
   restoreView(view: ViewState): void;

@@ -151,19 +151,22 @@ export async function showOverlay(state: AppState): Promise<void> {
   }
 }
 
-export function openEditor(state: AppState, file: string, displayId?: number, viaBrowser = false): void {
+export function openEditor(state: AppState, file: string, displayId?: number, viaBrowser = false, freshCapture = false): void {
   state.currentEditorFile = file;
-  const width = 1100;
-  const height = 800;
   // Open on the display the screenshot was taken on, not the primary/last-used one.
   const display = screen.getAllDisplays().find((d) => d.id === displayId) ?? screen.getPrimaryDisplay();
-  const x = Math.max(display.bounds.x, display.bounds.x + Math.floor((display.bounds.width - width) / 2));
-  const y = Math.max(display.bounds.y, display.bounds.y + Math.floor((display.bounds.height - height) / 2));
+  // A fresh capture always enters fullscreen (Q79); tray/browser opens keep
+  // the 1100x800 window.
+  const width = freshCapture ? display.bounds.width : 1100;
+  const height = freshCapture ? display.bounds.height : 800;
+  const x = freshCapture ? display.bounds.x : Math.max(display.bounds.x, display.bounds.x + Math.floor((display.bounds.width - width) / 2));
+  const y = freshCapture ? display.bounds.y : Math.max(display.bounds.y, display.bounds.y + Math.floor((display.bounds.height - height) / 2));
   if (state.editorWin && !state.editorWin.isDestroyed()) {
     state.editorWin.setBounds({ x, y, width, height });
+    if (freshCapture) state.editorWin.setFullScreen(true);
     state.editorWin.show();
     state.editorWin.focus();
-    state.editorWin.webContents.send('editor:init', { file, viaBrowser });
+    state.editorWin.webContents.send('editor:init', { file, viaBrowser, freshCapture });
     return;
   }
   state.editorWin = new BrowserWindow({
@@ -175,6 +178,7 @@ export function openEditor(state: AppState, file: string, displayId?: number, vi
     title: 'TinyShot Editor',
     webPreferences: { preload: preloadPath(), contextIsolation: true, nodeIntegration: false },
   });
+  if (freshCapture) state.editorWin.setFullScreen(true);
   state.editorWin.on('closed', () => (state.editorWin = null));
   // Flush the queued save before the window really closes: ask the renderer,
   // wait for its ack, then close (3s safety net if the renderer is gone).
@@ -189,5 +193,5 @@ export function openEditor(state: AppState, file: string, displayId?: number, vi
     setTimeout(finish, 3000);
     state.editorWin?.webContents.send('editor:flush');
   });
-  void state.editorWin.loadFile(renderer('editor')).then(() => state.editorWin?.webContents.send('editor:init', { file, viaBrowser }));
+  void state.editorWin.loadFile(renderer('editor')).then(() => state.editorWin?.webContents.send('editor:init', { file, viaBrowser, freshCapture }));
 }

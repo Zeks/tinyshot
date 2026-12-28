@@ -119,9 +119,12 @@ window.tinyshot.onEditorInit(async (args) => {
   flowSize.value = String(state.settings.flowThumbSize);
   await hooks.openFile(args.file, args.viaBrowser);
   await hooks.refreshFlow();
-  // openFile centred before the flow strip was laid out, which shrank the
-  // wrap and drifted the centre; re-centre a first open now that it has
-  // settled (a remembered view, if any, already won in openFile).
-  if (state.currentFile && !state.viewByFile.has(state.currentFile)) hooks.centerInViewport();
+  // A fresh capture enters fullscreen with the screenshot fitted as large
+  // as possible, fully visible (Q79). Otherwise openFile centred before
+  // the flow strip was laid out, which shrank the wrap and drifted the
+  // centre; re-centre a first open now that it has settled (a remembered
+  // view, if any, already won in openFile).
+  if (args.freshCapture) hooks.fitScreenshot();
+  else if (state.currentFile && !state.viewByFile.has(state.currentFile)) hooks.centerInViewport();
 });
 
