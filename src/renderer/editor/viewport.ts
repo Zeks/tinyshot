@@ -248,6 +248,33 @@ export function initViewport(ctx: EditorContext): void {
     applyZoom(scale, 0, 0);
     wrap.scrollTo(0, 0);
   }
+  /** Fit the screenshot itself (live bounds, not the 1.5x stage) into the
+   *  visible viewport, as large as possible without exceeding 100%, and
+   *  centre it. Fresh captures only (Q79). */
+  function fitScreenshot(): void {
+    const bounds = liveBounds();
+    if (!bounds) { fitZoom(); return; }
+    const availW = Math.max(50, wrap.clientWidth - 32);
+    const availH = Math.max(50, wrap.clientHeight - 32);
+    const scale = Math.min(1, Math.max(0.25, Math.min(availW / bounds.width, availH / bounds.height)));
+    // On an axis where the stage container is smaller than the viewport,
+    // scroll cannot centre it (scroll clamps at 0): centre with a stage
+    // position offset instead, measured from the anchor's client position
+    // (wrap padding makes a clientWidth/2 guess wrong). Scrollable axes
+    // are centred by scroll below.
+    const { width, height } = coordSize();
+    applyZoom(scale, 0, 0);
+    wrap.scrollTo(0, 0);
+    const rc = (holder.firstElementChild as HTMLElement).getBoundingClientRect();
+    const wr = wrap.getBoundingClientRect();
+    let nx = stage.x();
+    let ny = stage.y();
+    if (width * scale < wrap.clientWidth) nx += (wr.left + wrap.clientWidth / 2) - (rc.left + stage.x() + center.x() * scale);
+    if (height * scale < wrap.clientHeight) ny += (wr.top + wrap.clientHeight / 2) - (rc.top + stage.y() + center.y() * scale);
+    if (nx !== stage.x() || ny !== stage.y()) applyZoom(scale, nx, ny);
+    // The base is centred on the anchor, so centring the anchor centres it.
+    centerInViewport();
+  }
   function actualSize(): void {
     applyZoom(1, 0, 0);
     wrap.scrollTo(0, 0);
@@ -329,6 +356,7 @@ export function initViewport(ctx: EditorContext): void {
   hooks.setStageSize = setStageSize;
   hooks.applyZoom = applyZoom;
   hooks.fitZoom = fitZoom;
+  hooks.fitScreenshot = fitScreenshot;
   hooks.actualSize = actualSize;
   hooks.captureView = captureView;
   hooks.restoreView = restoreView;

@@ -134,6 +134,7 @@ and `persistence.ts`; collage paste in `clipboard.ts`.
 | Q76 | Before any test run, kill both installed and dev app processes | Decided (2026-12-25) |
 | Q77 | Overlay drag never creates a native text/image selection (blue highlight) | Decided (2026-12-28) |
 | Q78 | Hovering a window previews its bounds; a click snaps to it | Decided (2026-12-28) |
+| Q79 | Fresh capture opens the editor fullscreen, screenshot fitted fully visible | Decided (2026-12-28) |
 
 ---
 
@@ -343,10 +344,20 @@ Minimum rectangle is **2×2px** (Code-only; `src/renderer/overlay/index.ts:173-1
 **Decision (by commit, Q36):** accepting saves atomically as
 `<target>/screenshots/YYYYMMDD/YYYYMMDD_hhmmss_mmm-<6hex>.png` — local time,
 24-hour, unique suffix re-rolled on collision (`src/main/capture.ts:146-154`,
-`src/shared/naming.ts:19-22`). The editor opens 1100×800, centred/clamped
-on the display containing the rectangle centre (fallback: primary)
-(`src/main/windows.ts:132-169`). `✕` or `Esc` cancels and clears snapshots
+`src/shared/naming.ts:19-22`). `✕` or `Esc` cancels and clears snapshots
 (`src/renderer/overlay/index.ts:184-187`).
+
+### Q79 — Fresh capture opens fullscreen, fitted (Decided 2026-12-28)
+**Decision:** accepting a capture opens the editor **fullscreen on the
+display containing the rectangle centre**, with the screenshot fitted as
+large as possible (never above 100%, never below 25%) and fully visible,
+centred in the viewport. Only fresh captures (`overlay:capture` →
+`openEditor(..., freshCapture=true)`) do this; tray/browser opens keep
+the 1100×800 window. The fit is against the screenshot's live bounds,
+not the 1.5× stage (`fitScreenshot` in `src/renderer/editor/viewport.ts`,
+applied after `editor:init` once the flow strip has settled).
+**Evidence:** `tests/e2e/scenarios/fullscreen-fit.mjs` (CDP
+`Browser.getWindowForTarget` windowState + base rect inside the wrap).
 
 ### Settings & tray (Code-only details)
 Settings persist to `userData/settings.json` with per-field validation and

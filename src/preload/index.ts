@@ -53,7 +53,7 @@ export interface TinyshotApi {
   onOverlayInit(cb: (args: { origin: { x: number; y: number }; bounds?: { width: number; height: number }; dataUrl: string | null; cursor: { x: number; y: number } | null; cursorPng: string | null; cursorHotspot: { x: number; y: number }; cursorSize: { width: number; height: number }; cursorScaleFactor: number; cursorType: string; cursorMono: boolean; scaleFactor: number; withCursor: boolean; windows?: { x: number; y: number; width: number; height: number; title: string }[] }) => void): void;
   overlayMouse(type: string, x: number, y: number): void;
   onOverlayMouse(cb: (msg: { type: string; x: number; y: number }) => void): void;
-  onEditorInit(cb: (args: { file: string; viaBrowser?: boolean }) => void): void;
+  onEditorInit(cb: (args: { file: string; viaBrowser?: boolean; freshCapture?: boolean }) => void): void;
   onFlush(cb: () => void): void;
   flushDone(): void;
   closeEditor(): void;
