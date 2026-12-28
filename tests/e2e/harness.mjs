@@ -3,14 +3,17 @@ import { execFile, execSync } from 'node:child_process';
 export const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
 export function launch() {
-  try { execSync('Get-Process electron -ErrorAction SilentlyContinue | Stop-Process -Force; exit 0', { shell: 'powershell.exe' }); } catch { /* none running */ }
+  // Kill EVERY TinyShot instance: installed (TinyShot.exe) AND dev (electron).
+  // Killing only electron leaves the installed app holding the global hotkey,
+  // so the dev overlay never appears. See docs/writing_tests.md #13.
+  try { execSync('Get-Process TinyShot,electron -ErrorAction SilentlyContinue | Stop-Process -Force; exit 0', { shell: 'powershell.exe' }); } catch { /* none running */ }
   const child = execFile('cmd.exe', ['/d', '/s', '/c', 'npx electron . --remote-debugging-port=9222'], { cwd: process.cwd(), stdio: 'ignore' });
   child.unref();
   return child;
 }
 
 export function kill() {
-  try { execSync('Get-Process electron -ErrorAction SilentlyContinue | Stop-Process -Force; exit 0', { shell: 'powershell.exe' }); } catch { /* already gone */ }
+  try { execSync('Get-Process TinyShot,electron -ErrorAction SilentlyContinue | Stop-Process -Force; exit 0', { shell: 'powershell.exe' }); } catch { /* already gone */ }
 }
 
 export function hotkey() {

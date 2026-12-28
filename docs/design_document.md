@@ -132,6 +132,7 @@ and `persistence.ts`; collage paste in `clipboard.ts`.
 | Q74 | Draw-tool drag-kill is applied at node birth, not only at toggle | Decided (2026-12-25) |
 | Q75 | Flow “Flatten copy” writes pixel backup under `flattened/`, mirroring layout | Decided (2026-12-25) |
 | Q76 | Before any test run, kill both installed and dev app processes | Decided (2026-12-25) |
+| Q77 | Overlay drag never creates a native text/image selection (blue highlight) | Decided (2026-12-28) |
 
 ---
 
@@ -231,6 +232,20 @@ lock (Q73) and the hotkey, so the new launch exits silently and the
 overlay never appears, masquerading as a test failure.
 **Evidence:** `flatten-copy.mjs` hung at `waitForPage('overlay')` until
 stale processes were cleared.
+
+### Q77 — Overlay drag creates no native selection (Decided 2026-12-28)
+**Decision:** while dragging the capture rectangle, the overlay must
+never show the browser's blue text/image selection highlight. A smooth
+drag right, then back left-up with the button held, created a native
+`Range` selection (`getSelection().type === 'Range'`, ~45% of the frame
+blue) as the pointer crossed the re-painted dim layers. So the overlay
+is non-selectable (`user-select: none` everywhere, `draggable="false"`
+images, `pointer-events: none` on the `.dim` layers), the local
+`mousedown` is `preventDefault()`-ed and `dragstart` is suppressed, and
+`handleMouse` clears `window.getSelection()` on every
+mousedown/mousemove/mouseup (local and broadcast). **Evidence:**
+`tests/e2e/scenarios/no-blue-selection.mjs` (real CDP input, ~10 px
+steps, button never released between legs).
 
 ### Q3 — Default hotkey
 **Decision:** `Ctrl+PrintScreen` (`ctrl+printscreen`), rebindable in Settings
