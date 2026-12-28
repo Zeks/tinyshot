@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { preloadPath, renderer, type AppState } from './state.js';
 import { captureDisplays, listRecent } from './capture.js';
+import { listTopWindows } from './topWindows.js';
 
 export function trayIcon(): Electron.NativeImage {
   const png = fs.existsSync(path.join(__dirname, '..', '..', 'build', 'icon.png'))
@@ -94,6 +95,9 @@ export async function showOverlay(state: AppState): Promise<void> {
   // sizes/DPI make a single spanning window unreliable); mouse events are
   // broadcast between windows in virtual-screen coordinates.
   const capturePromise = captureDisplays(state).catch((err) => console.error('capture failed', err));
+  // Top-level windows as of the hotkey, for hover-snap (Q78). Enumerate
+  // before the overlay windows are shown so they never list themselves.
+  const windowsPromise = listTopWindows().catch(() => []);
   const loads: Promise<void>[] = [];
   for (const display of screen.getAllDisplays()) {
     const win = new BrowserWindow({
@@ -120,7 +124,7 @@ export async function showOverlay(state: AppState): Promise<void> {
     // Do NOT show yet: desktopCapturer photographs the screen, so a shown
     // window would be captured as part of its own snapshot (gray on gray).
   }
-  await Promise.all([capturePromise, ...loads]);
+  const [, topWindows] = await Promise.all([capturePromise, windowsPromise, ...loads]);
   for (const win of state.overlayWins.values()) win.show();
   state.overlayWins.get(screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).id)?.focus();
   for (const display of screen.getAllDisplays()) {
@@ -142,6 +146,7 @@ export async function showOverlay(state: AppState): Promise<void> {
       cursorMono: fc?.mono ?? false,
       scaleFactor: display.scaleFactor,
       withCursor: state.settings.captureWithCursor,
+      windows: topWindows,
     });
   }
 }

@@ -4,7 +4,7 @@
   "description": "Personal screenshotter: tray, global hotkey, region capture, canvas editor",
   "main": "dist/main/index.js",
   "scripts": {
-    "build": "node scripts/copy-shared.mjs && tsc -p tsconfig.json && tsc -p tsconfig.renderer.json && node scripts/copy-assets.mjs",
+    "build": "node scripts/copy-shared.mjs && tsc -p tsconfig.json && tsc -p tsconfig.renderer.json && node scripts/copy-assets.mjs && node scripts/make-topwindows.mjs",
     "start": "npm run build && electron .",
     "test": "node scripts/copy-shared.mjs && vitest run",
     "test:e2e": "node tests/e2e/run.mjs",
@@ -30,6 +30,12 @@
     "files": [
       "dist/**/*",
       "build/icon.png"
+    ],
+    "extraResources": [
+      {
+        "from": "build/TopWindows.exe",
+        "to": "TopWindows.exe"
+      }
     ],
     "win": {
       "target": "nsis",

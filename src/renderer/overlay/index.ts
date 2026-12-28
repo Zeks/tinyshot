@@ -1,4 +1,4 @@
-import { normalizeRect, scaleRectToDisplay, type Rect } from '../shared/geometry.js';
+import { normalizeRect, rectContains, scaleRectToDisplay, windowRectToViewport, type Rect } from '../shared/geometry.js';
 
 const $ = <T extends HTMLElement>(id: string): T => document.getElementById(id) as T;
 const dimTop = $('dim-top'), dimBottom = $('dim-bottom'), dimLeft = $('dim-left'), dimRight = $('dim-right');
@@ -73,6 +73,12 @@ let start: { x: number; y: number } | null = null;
 let current: Rect | null = null;
 let resumeAnchor: { x: number; y: number } | null = null;
 let actionsAnchor: { x: number; y: number } | null = null;
+// Hover-snap (Q78): top-level windows in virtual-screen DIP, topmost first.
+let topWindows: Rect[] = [];
+let hoverRect: Rect | null = null; // hovered window, in viewport px
+let hoverPreview = false; // current is a hover preview, not a committed drag
+let pressHover: Rect | null = null; // hoverRect at mousedown, for click-snap
+const DRAG_THRESHOLD = 4;
 
 function paint(): void {
   const w = window.innerWidth;
@@ -93,8 +99,9 @@ function paint(): void {
   dimRight.style.cssText = `left:${x + width}px;top:${y}px;width:${w - x - width}px;height:${height}px`;
   selection.hidden = false;
   selection.style.cssText = `left:${x}px;top:${y}px;width:${width}px;height:${height}px`;
-  // Control block stays hidden while re-dragging; it reappears on release.
-  if (resumeAnchor) {
+  // Control block stays hidden while re-dragging or hovering a window
+  // preview; it appears once a drag/click commits a selection.
+  if (resumeAnchor || hoverPreview) {
     actions.hidden = true;
     return;
   }
@@ -120,6 +127,8 @@ function handleMouse(type: string, vx: number, vy: number, fromActions: boolean)
   if (type === 'mousedown') {
     if (fromActions) return;
     actionsAnchor = null;
+    pressHover = hoverRect;
+    hoverPreview = false;
     start = { x, y };
     current = { x, y, width: 0, height: 0 };
     paint();
@@ -128,8 +137,18 @@ function handleMouse(type: string, vx: number, vy: number, fromActions: boolean)
       current = normalizeRect(resumeAnchor.x, resumeAnchor.y, x, y);
       paint();
     } else if (start) {
-      current = normalizeRect(start.x, start.y, x, y);
-      paint();
+      // Below the threshold the press is still a click: keep the hover
+      // preview; only a real move starts a freehand drag.
+      if (Math.hypot(x - start.x, y - start.y) < DRAG_THRESHOLD) {
+        if (pressHover) { current = pressHover; hoverPreview = true; }
+        paint();
+      } else {
+        hoverPreview = false;
+        current = normalizeRect(start.x, start.y, x, y);
+        paint();
+      }
+    } else if (!current || hoverPreview) {
+      updateHover(vx, vy, x, y);
     }
   } else if (type === 'mouseup') {
     if (resumeAnchor) {
@@ -141,6 +160,15 @@ function handleMouse(type: string, vx: number, vy: number, fromActions: boolean)
       return;
     }
     if (start) {
+      // A click (no drag past the threshold) on a hovered window snaps to it.
+      if (pressHover && Math.hypot(x - start.x, y - start.y) < DRAG_THRESHOLD) {
+        start = null;
+        current = pressHover;
+        hoverPreview = false;
+        actionsAnchor = { x, y };
+        paint();
+        return;
+      }
       start = null;
       if (!current || current.width < 2 || current.height < 2) {
         current = null;
@@ -151,6 +179,29 @@ function handleMouse(type: string, vx: number, vy: number, fromActions: boolean)
       }
     }
   }
+}
+
+/** Snap `current` to the topmost enumerated window under the cursor (Q78). */
+function updateHover(vx: number, vy: number, x: number, y: number): void {
+  if (x < 0 || y < 0 || x >= window.innerWidth || y >= window.innerHeight) {
+    hoverRect = null;
+    current = null;
+    hoverPreview = false;
+    paint();
+    return;
+  }
+  const hit = topWindows.find((w) => rectContains(w, vx, vy));
+  if (!hit) {
+    hoverRect = null;
+    current = null;
+    hoverPreview = false;
+    paint();
+    return;
+  }
+  hoverRect = windowRectToViewport(hit, origin, displaySize.width, displaySize.height, window.innerWidth, window.innerHeight);
+  current = hoverRect;
+  hoverPreview = true;
+  paint();
 }
 
 window.addEventListener('mousedown', (e) => {
@@ -211,6 +262,9 @@ window.tinyshot.onOverlayInit((args) => {
   scaleFactor = args.scaleFactor || 1;
   withCursor = args.withCursor;
   $('btn-cursor').setAttribute('aria-pressed', String(withCursor));
+  topWindows = args.windows ?? [];
+  (window as unknown as { __topWindows: Rect[] }).__topWindows = topWindows;
+  (window as unknown as { __setTopWindows: (w: Rect[]) => void }).__setTopWindows = (w) => { topWindows = w; hoverRect = null; };
   placeCursor();
   paint();
 });

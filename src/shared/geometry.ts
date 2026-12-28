@@ -33,6 +33,19 @@ export function scaleRectToDisplay(rect: Rect, displayWidth: number, displayHeig
   return { x: rect.x * sx, y: rect.y * sy, width: rect.width * sx, height: rect.height * sy };
 }
 
+/** Inverse of scaleRectToDisplay: a rect in virtual-screen (DIP) coords to
+ *  overlay viewport px, for a window on the display at `origin`. */
+export function windowRectToViewport(rect: Rect, origin: Point, displayWidth: number, displayHeight: number, viewWidth: number, viewHeight: number): Rect {
+  const sx = displayWidth > 0 && viewWidth > 0 ? viewWidth / displayWidth : 1;
+  const sy = displayHeight > 0 && viewHeight > 0 ? viewHeight / displayHeight : 1;
+  return { x: (rect.x - origin.x) * sx, y: (rect.y - origin.y) * sy, width: rect.width * sx, height: rect.height * sy };
+}
+
+/** Whether (x, y) is inside rect, right/bottom edges exclusive. */
+export function rectContains(rect: Rect, x: number, y: number): boolean {
+  return x >= rect.x && x < rect.x + rect.width && y >= rect.y && y < rect.y + rect.height;
+}
+
 /** Normalize a drag from (x1,y1) to (x2,y2) into a positive-size rect. */
 export function normalizeRect(x1: number, y1: number, x2: number, y2: number): Rect {
   return {

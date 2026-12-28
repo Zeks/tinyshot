@@ -133,6 +133,7 @@ and `persistence.ts`; collage paste in `clipboard.ts`.
 | Q75 | Flow “Flatten copy” writes pixel backup under `flattened/`, mirroring layout | Decided (2026-12-25) |
 | Q76 | Before any test run, kill both installed and dev app processes | Decided (2026-12-25) |
 | Q77 | Overlay drag never creates a native text/image selection (blue highlight) | Decided (2026-12-28) |
+| Q78 | Hovering a window previews its bounds; a click snaps to it | Decided (2026-12-28) |
 
 ---
 
@@ -246,6 +247,22 @@ images, `pointer-events: none` on the `.dim` layers), the local
 mousedown/mousemove/mouseup (local and broadcast). **Evidence:**
 `tests/e2e/scenarios/no-blue-selection.mjs` (real CDP input, ~10 px
 steps, button never released between legs).
+
+### Q78 — Hover window-snap (Decided 2026-12-28)
+**Decision:** in area-selection mode, hovering a top-level window previews
+its bounds as the selection (actions hidden); a click without dragging
+(under 4px) commits it and shows the actions, and a real drag past the
+threshold is a freehand rectangle as before. The window list is a
+hotkey-time snapshot (`EnumWindows`, topmost first, physical px converted
+to virtual-screen DIP with each window's own DPI, `DWMWA_EXTENDED_FRAME_BOUNDS`,
+cloaked/minimised/untitled/TinyShot's own windows excluded), taken before
+the overlay windows show. **No PowerShell at runtime:** PowerShell
+`Add-Type` compiles C# via `csc.exe` in `%TEMP%`, which Kaspersky PDM
+flags as `Exploit.Win32.Generic`, so the enumeration is a precompiled
+`build/TopWindows.exe` (`scripts/make-topwindows.mjs`, shipped as
+`extraResources`). **Evidence:** `tests/e2e/scenarios/hover-window.mjs`
+(real CDP input, injected window list) plus the unit tests for
+`windowRectToViewport`/`rectContains`.
 
 ### Q3 — Default hotkey
 **Decision:** `Ctrl+PrintScreen` (`ctrl+printscreen`), rebindable in Settings

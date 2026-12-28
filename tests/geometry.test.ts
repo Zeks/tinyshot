@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { MAX_CANVAS_SIZE, MIN_CANVAS_SIZE, arrowPolygonPoints, centeredPosition, clampRectToMax, initialStageSize, normalizeRect, scaleRectToDisplay, symmetricGrowth, textFontSize, unionBounds, unzoomPoint, zoomPoint } from '../src/shared/geometry';
+import { MAX_CANVAS_SIZE, MIN_CANVAS_SIZE, arrowPolygonPoints, centeredPosition, clampRectToMax, initialStageSize, normalizeRect, rectContains, scaleRectToDisplay, symmetricGrowth, textFontSize, unionBounds, unzoomPoint, windowRectToViewport, zoomPoint } from '../src/shared/geometry';
 
 describe('normalizeRect', () => {
   it('normalizes a down-right drag', () => {
@@ -27,6 +27,26 @@ describe('scaleRectToDisplay', () => {
   it('is identity for unknown display size or zero viewport', () => {
     expect(scaleRectToDisplay({ x: 1, y: 2, width: 3, height: 4 }, 0, 0, 1920, 1080)).toEqual({ x: 1, y: 2, width: 3, height: 4 });
     expect(scaleRectToDisplay({ x: 1, y: 2, width: 3, height: 4 }, 1920, 1080, 0, 0)).toEqual({ x: 1, y: 2, width: 3, height: 4 });
+  });
+});
+
+describe('windowRectToViewport / rectContains', () => {
+  it('is identity on the primary display at full bounds', () => {
+    expect(windowRectToViewport({ x: 100, y: 100, width: 400, height: 300 }, { x: 0, y: 0 }, 1920, 1080, 1920, 1080)).toEqual({ x: 100, y: 100, width: 400, height: 300 });
+  });
+  it('subtracts the display origin on a secondary display', () => {
+    expect(windowRectToViewport({ x: -2560, y: 100, width: 400, height: 300 }, { x: -2560, y: 0 }, 1920, 1080, 1920, 1080)).toEqual({ x: 0, y: 100, width: 400, height: 300 });
+  });
+  it('round-trips with scaleRectToDisplay on a squashed window', () => {
+    const local = windowRectToViewport({ x: 100, y: 100, width: 400, height: 300 }, { x: 0, y: 0 }, 1920, 1080, 1920, 1032);
+    const back = scaleRectToDisplay(local, 1920, 1080, 1920, 1032);
+    expect(back.x).toBeCloseTo(100, 6); expect(back.y).toBeCloseTo(100, 6);
+    expect(back.width).toBeCloseTo(400, 6); expect(back.height).toBeCloseTo(300, 6);
+  });
+  it('contains points, right/bottom edges exclusive', () => {
+    expect(rectContains({ x: 10, y: 10, width: 100, height: 50 }, 10, 10)).toBe(true);
+    expect(rectContains({ x: 10, y: 10, width: 100, height: 50 }, 110, 60)).toBe(false);
+    expect(rectContains({ x: 10, y: 10, width: 100, height: 50 }, 9, 10)).toBe(false);
   });
 });
 
