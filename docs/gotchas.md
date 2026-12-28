@@ -76,3 +76,25 @@ Points that matter:
   leftmost-first, so select by `window.screenX > -100`, not by index.
   `CopyFromScreen` ignores negative origins, so a demo app on a display
   with negative coordinates is invisible to captures anyway.
+
+## 3. NSIS `ReadTargetFolderFrom` parser bugs (Q80)
+
+Two bugs in `build/installer.nsh`, both silent (empty result, no error):
+
+1. **Result pushed after restoring `$4`.** The function `Push`es `$1`–`$7`
+   to save them, then at the end did `Pop $7` … `Pop $1` and only then
+   `Push $4` — returning `$4`'s *pre-function* value, not the extracted
+   folder. Fix: stash the result in `$0` (path/handle by then) before the
+   pops, then `Push $0`.
+2. **Extraction started at the opening quote.** After `StrStr` for `": "`
+   and skipping 3 chars, `$3` still began with the value's opening `"`, so
+   the extract loop's `StrCmp $7 '"' rtfd_found` fired on the first
+   character with `$4` still empty. Fix: skip one more character
+   (`StrCpy $3 $3 "" 1`) before extracting.
+
+Debugging note: `StrFunc.nsh` only *defines* macros — the functions must
+be activated with `!insertmacro FUNCTION_STRING_StrStr` /
+`!insertmacro FUNCTION_STRING_StrRep`, and calls must use the
+`FUNCTION_STRING_StrStr_Call` / `FUNCTION_STRING_StrRep_Call` insertmacros,
+not `${StrStr}` / `${StrRep}` (which expand to the 0-parameter definition
+macros).
