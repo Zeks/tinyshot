@@ -177,3 +177,26 @@ accelerator returns `false`.
 the object and let `returnByValue` carry it). Test `hotkeyOk` with a
 valid-but-reserved accelerator (`ctrl+alt+delete`), and restore the real
 hotkey in the same `evalJs`.
+
+## 13. Killing only `electron` leaves installed TinyShot holding the hotkey (2026-12-28)
+
+**Symptom:** A CDP repro hung at `waitForPage('overlay')` (20s timeout)
+even though the dev Electron had launched fine — the overlay never
+appeared after the `Ctrl+PrintScreen` hotkey.
+
+**Cause:** The installed NSIS build
+(`C:\Users\zeks\AppData\Local\Programs\TinyShot\TinyShot.exe`, process
+name `TinyShot`) was still running and had registered the global hotkey
+first. Q73's separate `userData` separates the single-instance lock, but
+it does **not** separate the hotkey: the first registrant wins, so the
+hotkey press went to the installed app and the dev overlay never opened.
+`harness.mjs` `launch()`/`kill()` only did `Stop-Process electron`,
+which is not enough.
+
+**Mitigation:** Kill **every** TinyShot instance — installed
+(`TinyShot`) and dev (`electron`) — before any test or manual launch,
+and verify `Get-Process TinyShot,electron` prints nothing:
+`Get-Process TinyShot,electron -ErrorAction SilentlyContinue | Stop-Process -Force`.
+`harness.mjs` `launch()`/`kill()` now kill both process names; any
+one-off script outside the harness must do it explicitly first
+(recorded in `AGENTS.md`, Testing; decision Q76).

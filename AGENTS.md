@@ -27,6 +27,20 @@
 
 ## Testing (important)
 
+- **Kill EVERY TinyShot instance before testing — installed AND dev.**
+  Every instance of TinyShot must be closed before any test or manual
+  launch, every time, no exceptions. The installed build
+  (`C:\Users\zeks\AppData\Local\Programs\TinyShot\TinyShot.exe`, process
+  name `TinyShot`) and the dev build (process name `electron`) both
+  register the global hotkey, and the first one wins — killing only
+  `electron` leaves the installed app holding `Ctrl+PrintScreen`, so the
+  dev overlay never appears and `waitForPage('overlay')` times out.
+  Run this first and verify nothing remains:
+  `Get-Process TinyShot,electron -ErrorAction SilentlyContinue | Stop-Process -Force`
+  then `Get-Process TinyShot,electron -ErrorAction SilentlyContinue`
+  must print nothing. `tests/e2e/harness.mjs` `launch()`/`kill()` do
+  this now, but any manual launch or one-off script outside the harness
+  must do it explicitly first. (Q76, `docs/writing_tests.md` #13.)
 - **Do NOT run the full e2e suite (`npm run test:e2e`) on every modification.** It launches Electron per scenario (~2 min). Run it **only when explicitly asked**.
 - While developing a feature, test only that it works: `npm.cmd test` (unit, fast) + `npm.cmd run build`, plus a targeted CDP check for the feature itself (e.g. `node tests/e2e/run.mjs` filtered, or a single scenario via a small inline runner) and, at most, the few e2e scenarios most likely to be affected by the change.
 - New e2e scenarios go in `tests/e2e/scenarios/` using the shared `tests/e2e/harness.mjs` — never one-off scripts in `Temp`.

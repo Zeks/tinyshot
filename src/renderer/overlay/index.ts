@@ -112,6 +112,9 @@ function paint(): void {
 
 /** Mouse handling in virtual-screen coords; each window paints its own local slice. */
 function handleMouse(type: string, vx: number, vy: number, fromActions: boolean): void {
+  // A held drag can create a native text/image Range selection (blue
+  // highlight) when the pointer crosses re-painted dim layers; drop it.
+  window.getSelection()?.removeAllRanges();
   const x = vx - origin.x;
   const y = vy - origin.y;
   if (type === 'mousedown') {
@@ -152,9 +155,11 @@ function handleMouse(type: string, vx: number, vy: number, fromActions: boolean)
 
 window.addEventListener('mousedown', (e) => {
   const fromActions = Boolean((e.target as HTMLElement).closest?.('#actions'));
+  if (!fromActions) e.preventDefault();
   handleMouse('mousedown', e.clientX + origin.x, e.clientY + origin.y, fromActions);
   window.tinyshot.overlayMouse('mousedown', e.clientX + origin.x, e.clientY + origin.y);
 });
+window.addEventListener('dragstart', (e) => e.preventDefault());
 window.addEventListener('mousemove', (e) => {
   handleMouse('mousemove', e.clientX + origin.x, e.clientY + origin.y, false);
   window.tinyshot.overlayMouse('mousemove', e.clientX + origin.x, e.clientY + origin.y);
