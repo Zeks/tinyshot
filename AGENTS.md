@@ -35,6 +35,25 @@
 - Recording means: add a new Q with the next number (or revise the superseded Q in place, marked as revised/superseded — do not leave the old text standing), update the Decision register, and remove anything the change settles from “Still assumed”. Cite the Q number in the commit message.
 - `README.md`, `AGENTS.md`, `docs/gotchas.md`, and `docs/writing_tests.md` are **not** the design document — a decision recorded only there does not count.
 
+## Record debugging discoveries — mandatory (important)
+
+- **After verification, do a post-verification documentation pass.**
+  Recording the decision *before* building is not enough: every bug,
+  trap, or surprising behaviour found while debugging/building/testing
+  (e.g. the Q80 `ReadTargetFolderFrom` parser bugs) must be recorded
+  in a file **before** reporting done and before any commit/merge/push.
+- Where it goes:
+  - `docs/gotchas.md` — every trap hit (cause + fix), even if already
+    mentioned in chat.
+  - The relevant guide — e.g. `docs/creating_windows_installer.md`
+    for installer traps, `docs/writing_tests.md` for test-framework
+    failures.
+  - `docs/design_document.md` — only if it changes/decides behaviour.
+- **A bug mentioned only in the final chat report counts as
+  unrecorded.** If the user has to ask "did you record it?", it failed.
+- Before reporting done, re-read the diff and ask: "what did debugging
+  teach me that the code alone does not show?" — write each answer down.
+
 ## Testing (important)
 
 - **Kill EVERY TinyShot instance before testing — installed AND dev.**

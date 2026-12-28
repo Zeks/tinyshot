@@ -233,9 +233,11 @@ a malformed seed would silently fall back to defaults — but a wrong
 ### 11. Silent installs skip the page
 
 `/S` runs no pages, so `$screensFolder` stays empty and `customInstall`
-falls back to `$PROFILE\Pictures\Screenshots`. That fallback is
-duplicated in `ScreensFolderCreate`, `ScreensFolderLeave` and
-`customInstall` — keep all three in sync.
+reuses an existing install's folder first (Q80, via
+`LoadExistingScreensFolder`), falling back to
+`$PROFILE\Pictures\Screenshots` only when no `settings.json` exists.
+That fallback is duplicated in `ScreensFolderCreate`,
+`ScreensFolderLeave` and `customInstall` — keep all three in sync.
 
 ### 12. Unsigned → SmartScreen
 
@@ -260,10 +262,10 @@ runtime value.
 **Fix (NSIS Wiki, `StrRep`):** double every backslash in `$screensFolder`
 once, right after the page's leave function reads the text field (and
 in the `customInstall` silent fallback, which has no page):
-`${StrRep} $screensFolder $screensFolder '\' '\\'`. `UnEscape` then
-collapses `\\` back to `\` and leaves `\t` alone. The `StrRep` macro
-and function are inlined in `build/installer.nsh` (installer-only;
-the `un.` variant is omitted to keep the uninstaller build warning-free).
+`!insertmacro FUNCTION_STRING_StrRep_Call $screensFolder $screensFolder '\' '\\'`. `UnEscape` then
+collapses `\\` back to `\` and leaves `\t` alone. `StrRep`/`StrStr` come
+from `StrFunc.nsh` (see trap 15) - the doubling must happen exactly once
+per path, so `customInstall` doubles only inside its `${If} $screensFolder == ""` block (the page path is already doubled by `ScreensFolderLeave`).
 
 **Check:** temporarily set the silent fallback default to
 `$PROFILE\testshots`, build, silent-install, and confirm with
@@ -291,6 +293,36 @@ can only bite for legacy dev folders.)
 **Check:** with an existing seed (`E:\testshots`), drive the wizard
 interactively (screen capture + clicks, restore only, no maximize) and
 confirm the seed is overwritten with the page default.
+
+### 15. `StrFunc.nsh` and the `ReadTargetFolderFrom` parser (Q80)
+
+`!include StrFunc.nsh` only **defines** macros — the functions must be
+activated, installer-only:
+
+```nsis
+!ifndef BUILD_UNINSTALLER
+!insertmacro FUNCTION_STRING_StrStr
+!insertmacro FUNCTION_STRING_StrRep
+```
+
+and calls must use the `_Call` insertmacros
+(`!insertmacro FUNCTION_STRING_StrStr_Call $out $in $needle`), not
+`${StrStr}` / `${StrRep}`, which expand to the 0-parameter definition
+macros and fail with `resolving install function "StrStr"`.
+
+`ReadTargetFolderFrom` (reads `targetFolder` from an existing
+`settings.json`) had two silent bugs — empty result, no error:
+
+1. The result was `Push`ed **after** `Pop $7` … `Pop $1` restored the
+   saved registers, so `Push $4` returned `$4`'s pre-function value.
+   Stash the result in `$0` (path/handle by then) before the pops.
+2. Extraction started **at** the value's opening quote, so
+   `StrCmp $7 '"' rtfd_found` fired on the first character with `$4`
+   still empty. Skip one more character after the `": ` / `":"` skip.
+
+`StrStr` returns the substring **including** the needle, so the
+`"" 3` / `"" 2` skips are correct. Debug with a standalone `makensis`
+script extracting the function (log `$1`/`$2`/`$3`/`$4` at each label).
 
 ## Verifying
 
