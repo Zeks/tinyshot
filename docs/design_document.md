@@ -135,6 +135,7 @@ and `persistence.ts`; collage paste in `clipboard.ts`.
 | Q77 | Overlay drag never creates a native text/image selection (blue highlight) | Decided (2026-12-28) |
 | Q78 | Hovering a window previews its bounds; a click snaps to it | Decided (2026-12-28) |
 | Q79 | Fresh capture opens the editor fullscreen, screenshot fitted fully visible | Decided (2026-12-28) |
+| Q80 | Reinstall prefills the screens folder from an existing install's `settings.json` | Decided (2026-12-28) |
 
 ---
 
@@ -358,6 +359,18 @@ not the 1.5× stage (`fitScreenshot` in `src/renderer/editor/viewport.ts`,
 applied after `editor:init` once the flow strip has settled).
 **Evidence:** `tests/e2e/scenarios/fullscreen-fit.mjs` (CDP
 `Browser.getWindowForTarget` windowState + base rect inside the wrap).
+
+### Q80 — Reinstall reuses the existing screens folder (Decided 2026-12-28)
+**Decision:** the installer screens-folder page is prefilled with the
+`targetFolder` from an existing install's `settings.json` — first
+`%APPDATA%\TinyShot\settings.json`, then `%ProgramData%\TinyShot\settings.json`
+(`LoadExistingScreensFolder` / `ReadTargetFolderFrom` in
+`build/installer.nsh`, parsing the pretty-printed JSON with `StrFunc`
+`${StrStr}` and un-doubling the JSON `\\`). The user can still change it;
+accepting re-seeds both locations as before (Q72). Silent installs reuse
+the same existing folder before falling back to
+`%USERPROFILE%\Pictures\Screenshots`. A fresh machine (no existing
+`settings.json`) still defaults to `Pictures\Screenshots`.
 
 ### Settings & tray (Code-only details)
 Settings persist to `userData/settings.json` with per-field validation and
