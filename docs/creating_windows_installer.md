@@ -315,3 +315,40 @@ Start-Process -Wait "$env:LOCALAPPDATA\Programs\TinyShot\Uninstall TinyShot.exe"
 **Not yet verified:** clicking through the interactive wizard and
 picking a non-default folder with Browse. The page compiles and the
 silent path is proven; the GUI path has not been exercised by hand.
+
+## Publishing a GitHub release (do NOT install `gh`)
+
+The remote is SSH (`git@github.com:Zeks/tinyshot.git`), so `git push`
+needs no token — but a GitHub **release** is an API call. The user has a
+`GITHUB_TOKEN` saved for this project in OpenChamber: ask for it with
+`secret.run` (env name exactly `GITHUB_TOKEN`) and reuse it. Do not
+install `gh` via winget, and do not run `gh auth login --web` — the
+device-flow command blocks waiting for a browser click and the user
+interrupts it.
+
+```powershell
+# Tag (no token needed), then, with $env:GITHUB_TOKEN set by secret.run:
+git tag v0.1.3 <version-bump-commit>; git push origin v0.1.3
+$h = @{ Authorization = "Bearer $env:GITHUB_TOKEN"; Accept = 'application/vnd.github+json' }
+try { $rel = Invoke-RestMethod -Uri "https://api.github.com/repos/Zeks/tinyshot/releases/tags/v0.1.3" -Headers $h }
+catch { # 404: create it
+  $body = @{ tag_name = 'v0.1.3'; name = 'TinyShot 0.1.3'; draft = $false; prerelease = $false; body = '…' } | ConvertTo-Json
+  $rel = Invoke-RestMethod -Method Post -Uri 'https://api.github.com/repos/Zeks/tinyshot/releases' -Headers $h -ContentType 'application/json' -Body $body
+}
+$up = $rel.upload_url -replace '\{.*\}$', ''
+$url = $up + '?name=' + [uri]::EscapeDataString('TinyShot Setup 0.1.3.exe')
+curl.exe -sS -X POST -H "Authorization: Bearer $env:GITHUB_TOKEN" -H 'Content-Type: application/octet-stream' `
+  --data-binary '@release\TinyShot Setup 0.1.3.exe' $url | ConvertFrom-Json
+```
+
+Traps:
+
+- `Invoke-RestMethod` throws a terminating `WebException` on 404, so
+  `-ErrorAction SilentlyContinue` does **not** suppress it — wrap the
+  GET in `try/catch`.
+- The asset name has spaces: an unencoded `?name=TinyShot Setup …`
+  makes curl fail with `URL rejected: Malformed input` (exit 3).
+  URL-encode with `[uri]::EscapeDataString`.
+- GitHub normalizes spaces in uploaded asset names to dots
+  (`TinyShot.Setup.0.1.3.exe`); verify `size` and `state=uploaded`
+  in the response instead of expecting the exact filename.
